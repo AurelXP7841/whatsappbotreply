@@ -24,6 +24,7 @@ Deux sessions WhatsApp possibles (`src/wa.js`, classe `Session`) : `business` (l
 | `src/prompt.js` | construit le prompt, nettoie les réponses ; messages reçus et documents = **DONNÉES**, jamais instructions |
 | `src/tools.js` | protocole texte `[OUTIL: nom \| arg]`, `[NOTE: …]`, `[OUBLIER_TOUT]` (Meta AI n'a pas d'outils natifs) |
 | `src/memory.js` | carnet de notes par identifiant WhatsApp, droit à l'oubli géré **par le programme**, filtre de données sensibles |
+| `src/observer.js` | **écoute silencieuse des groupes** : messages de groupe sans mot-cle regroupés par lots puis analysés par Meta AI pour en tirer des notes (`[NOTE: P2 \| …]`) ; jamais d'envoi dans le groupe ; respecte opt-out et filtres sensibles ; passe après les vraies réponses (`isBusy`), max `observeMaxPerHour` |
 | `src/search.js` | DuckDuckGo HTML, repli Wikipédia FR, sans clé |
 | `src/ecoledirecte.js` | client **API non officielle** EcoleDirecte, cahier de texte uniquement, 2FA mémorisée, repli sur dernière copie |
 | `src/docs.js` | lecture PDF/docx/txt/md/csv/json, sélection des passages pertinents |

@@ -59,7 +59,7 @@ function defaults() {
     timezone: DEFAULT_TZ,
     targets: [],
     limits,
-    memory: { enabled: true, notice: true, maxNotesPerPerson: 25 },   // carnet de notes sur les personnes (effacable par elles)
+    memory: { enabled: true, notice: true, maxNotesPerPerson: 25, observeGroups: true, observeBatch: 15, observeIdleMinutes: 10, observeMaxPerHour: 6 },   // carnet de notes sur les personnes (effacable par elles)
     tools: {
       search: true,               // recherche sur internet
       ecoledirecte: { enabled: false, username: "", password: "", studentId: "", apiVersion: "4.75.0" },   // cahier de texte uniquement (jetons 2FA, reponses memorisees et derniere copie : data/ecoledirecte.json)
@@ -109,6 +109,10 @@ function sanitizeMemory(m, d) {
     enabled: bool(i.enabled, d.enabled),
     notice: bool(i.notice, d.notice),
     maxNotesPerPerson: num(i.maxNotesPerPerson, [1, 100, d.maxNotesPerPerson]),
+    observeGroups: bool(i.observeGroups, d.observeGroups),                    // retenir des infos dans les groupes meme sans le mot-cle (silencieux)
+    observeBatch: num(i.observeBatch, [5, 40, d.observeBatch]),                // nombre de messages qui declenche une analyse
+    observeIdleMinutes: num(i.observeIdleMinutes, [1, 120, d.observeIdleMinutes]),   // ou silence de N minutes dans le groupe
+    observeMaxPerHour: num(i.observeMaxPerHour, [1, 30, d.observeMaxPerHour]),       // analyses max par heure (toutes conversations)
   };
 }
 

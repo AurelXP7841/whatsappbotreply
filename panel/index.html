@@ -240,6 +240,7 @@ ol.steps{margin:6px 0 0 18px;padding:0} ol.steps li{margin:4px 0}
   <div class="card">
     <h3>Mémoire et outils</h3>
     <label class="row"><input type="checkbox" id="memOn"> Carnet de notes sur les personnes (prénom, façon de parler, centres d'intérêt…)</label>
+    <label class="row" style="margin-top:6px"><input type="checkbox" id="memObserve"> Dans les groupes, retenir des infos sur les gens <b>même sans que le mot « bot » soit dit</b> (écoute silencieuse : rien n'est envoyé dans le groupe ; analyse par lots via Meta AI)</label>
     <label class="row" style="margin-top:6px"><input type="checkbox" id="memNotice"> Prévenir chaque personne, une seule fois, que le bot prend des notes et comment les effacer</label>
     <p class="hint">Chacun peut écrire « oublie-moi » (en privé, ou « bot oublie-moi » dans un groupe) pour tout effacer, « ne note plus rien sur moi » pour refuser, ou « que sais-tu de moi » pour voir. Aucune note sur la santé, la religion, l'adresse, le téléphone, etc.</p>
     <label class="row" style="margin-top:12px"><input type="checkbox" id="toolSearch"> Recherche sur internet (DuckDuckGo, sinon Wikipédia)</label>
@@ -554,7 +555,7 @@ function renderSettings() {
   $("#setSource").value = cfg.metaAI.source; $("#setPrefix").value = cfg.prefix; $("#setTz").value = cfg.timezone;
   $("#pwCard").style.display = status && status.passwordMode ? "" : "none"; $("#pwWarn").style.display = status && status.defaultPassword ? "" : "none";
   $("#setChrome").value = cfg.chromePath; $("#setOpen").checked = cfg.panel.autoOpen; $("#setPort").textContent = cfg.panel.port;
-  $("#memOn").checked = cfg.memory.enabled; $("#memNotice").checked = cfg.memory.notice; $("#toolSearch").checked = cfg.tools.search;
+  $("#memOn").checked = cfg.memory.enabled; $("#memNotice").checked = cfg.memory.notice; $("#memObserve").checked = cfg.memory.observeGroups; $("#toolSearch").checked = cfg.tools.search;
   const ed = cfg.tools.ecoledirecte;
   $("#edOn").checked = ed.enabled; $("#edUser").value = ed.username; $("#edKid").value = ed.studentId; $("#edPass").value = "";
   $("#edPassHint").textContent = ed.passwordSet ? "Un mot de passe est enregistré (laissez vide pour le garder)." : "Aucun mot de passe enregistré.";
@@ -634,7 +635,7 @@ $("#setSave").addEventListener("click", () => {
   $$("[data-lim]").forEach((i) => (cfg.limits[i.dataset.lim] = Number(i.value)));
   cfg.metaAI.source = $("#setSource").value; cfg.prefix = $("#setPrefix").value.trim(); cfg.timezone = $("#setTz").value.trim();
   cfg.chromePath = $("#setChrome").value.trim(); cfg.panel.autoOpen = $("#setOpen").checked;
-  cfg.memory.enabled = $("#memOn").checked; cfg.memory.notice = $("#memNotice").checked; cfg.tools.search = $("#toolSearch").checked;
+  cfg.memory.enabled = $("#memOn").checked; cfg.memory.notice = $("#memNotice").checked; cfg.memory.observeGroups = $("#memObserve").checked; cfg.tools.search = $("#toolSearch").checked;
   Object.assign(cfg.tools.ecoledirecte, { enabled: $("#edOn").checked, username: $("#edUser").value.trim(), studentId: $("#edKid").value.trim(), password: $("#edPass").value });
   save("Réglages enregistrés").then(renderSettings);
 });

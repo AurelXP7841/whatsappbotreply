@@ -189,4 +189,4 @@ function cleanGenerated(raw) {
   return t;
 }
 
-module.exports = { NO_REPLY, planReply, cleanReply, clip, buildGeneratorPrompt, cleanGenerated, convIdFor };
+module.exports = { neutralize, NO_REPLY, planReply, cleanReply, clip, buildGeneratorPrompt, cleanGenerated, convIdFor };

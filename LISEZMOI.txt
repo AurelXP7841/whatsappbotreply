@@ -58,6 +58,17 @@ Par defaut (panneau > Conversations > "Qui recoit des reponses ?") :
   Une conversation ajoutee et activee garde ses reglages propres (mode, consignes, documents).
 - Pour revenir a l'ancien fonctionnement : choisir "Seulement les conversations ajoutees".
 
+ECOUTE SILENCIEUSE DES GROUPES (Reglages > Memoire et outils, activee par defaut)
+- Dans un groupe, meme quand personne ne dit "bot", le bot ne repond pas MAIS lit les messages et en tire
+  des notes (prenom/surnom, centres d'interet, facon de parler) : tous les ~15 messages, ou apres 10 min de
+  calme, il envoie un lot a Meta AI (dans la discussion privee "Meta AI", jamais dans le groupe) et range les notes
+  dans le carnet. Max 6 analyses par heure ; les vraies reponses passent toujours avant.
+- Memes garde-fous que d'habitude : pas de sante/religion/politique/orientation/adresse/telephone/secrets,
+  1 note max par personne et par lot. Une personne qui a dit "bot ne note plus rien sur moi" n'est pas analysee.
+- ATTENTION a la transparence : ces personnes n'ont pas encore ete prevenues (l'avertissement n'est envoye qu'a la
+  premiere reponse du bot a la personne). A vous de prevenir votre groupe ; "bot oublie-moi" efface tout.
+- Les messages du groupe transitent par Meta AI (comme pour les reponses). Decochez l'option pour tout couper.
+
 CARNET DE NOTES SUR LES PERSONNES (onglet Memoire, fichier data\memory.json)
 - Le bot retient quelques infos anodines sur l'interlocuteur (prenom/surnom, facon de parler,
   centres d'interet, ton qu'il aime) et s'en sert pour mieux discuter.

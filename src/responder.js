@@ -3,6 +3,7 @@ const P = require("./prompt");
 const { norm } = require("./docs");
 const { intent } = require("./memory");
 const { extract } = require("./tools");
+const { Observer } = require("./observer");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const preview = (t) => String(t || "").replace(/\s+/g, " ").slice(0, 90);
@@ -20,6 +21,7 @@ class Responder {
     this.getMeta = deps.getMeta;
     this.memory = deps.memory || null;     // carnet de notes (optionnel)
     this.tools = deps.tools || null;       // recherche web / EcoleDirecte (optionnel)
+    this.observer = this.memory ? new Observer({ getCfg: this.cfg, log: this.log, memory: this.memory, getMeta: () => this.getMeta(), isBusy: () => this.busyNow() }) : null;
     this.client = null;
     this.chats = new Map();          // chatId -> etat
     this.botSent = new Set();        // ids des messages envoyes par le bot
@@ -78,6 +80,8 @@ class Responder {
     };
   }
 
+  busyNow() { return [...this.chats.values()].some((s) => s.busy || s.pending || s.triggers.length); }
+
   status() {
     const now = Date.now();
     const hour = this.totalTimes.filter((t) => now - t < HOUR).length;
@@ -103,7 +107,7 @@ class Responder {
 
   async onMessage(msg) {
     const cfg = this.cfg();
-    if (!cfg.enabled || !cfg.targets.length) return;
+    if (!cfg.enabled || (cfg.scope !== "everyone" && !cfg.targets.length)) return;
     if (msg.fromMe || msg.isStatus || msg.broadcast || msg.from === "status@broadcast") return;
 
     let chat;
@@ -119,7 +123,11 @@ class Responder {
       this.log.info("[" + target.name + "] message de type '" + msg.type + "' sans texte : ignore");
       return;
     }
-    if (chat.isGroup && !(await this.groupTriggered(msg, target, body))) return;
+    if (chat.isGroup && !(await this.groupTriggered(msg, target, body))) {
+      // pas de reponse : mais on peut "ecouter" en silence pour retenir des infos sur les gens (reglable)
+      if (this.observer && msg.type === "chat") this.observer.add(chatId, chat.name || target.name, { key: this.senderKey(msg, true), name: this.senderName(msg), body });
+      return;
+    }
 
     const st = this.state(chatId);
     if (Date.now() < st.humanUntil) {

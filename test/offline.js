@@ -380,6 +380,46 @@ function rig(cfgOver, extra = {}) {
     await sleep(150);
     assert.strictEqual(client.sent.length, 2);
   });
+  const MEMCFG = (over = {}) => ({ enabled: true, notice: true, maxNotesPerPerson: 25, observeGroups: true, observeBatch: 5, observeIdleMinutes: 10, observeMaxPerHour: 6, ...over });
+  await test("scope 'tout le monde' sans aucune conversation ajoutee : le bot repond quand meme (prive)", async () => {
+    const { client, meta } = everyone({ targets: [] });
+    meta.next = "Salut !";
+    client.deliver("901@c.us", "bonjour", { chatName: "Nouveau" });
+    await until(() => client.sent.length === 1);
+  });
+  await test("observation silencieuse : groupe sans 'bot' = aucun envoi, mais notes retenues par lot (filtres + opt-out respectes)", async () => {
+    const { client, meta, memory } = everyone({ targets: [], memory: MEMCFG() });
+    memory.setOptOut("66", "Lea", true);                       // Lea a refuse les notes
+    meta.next = (p) => "[NOTE: P1 | aime le foot et s'appelle Paulo]\n[NOTE: P1 | deuxieme note ignoree]\n[NOTE: P2 | est malade du cancer]\n[NOTE: P3 | adore le dessin]\n[NOTE: P9 | inconnu]";
+    const say = (a, n, t) => client.deliver("888@g.us", t, { group: true, author: a + "@c.us", name: n, chatName: "Classe" });
+    say("55", "Paul", "moi c'est Paulo, je suis fan de foot");
+    say("66", "Lea", "ignorez moi je ne veux pas de notes");
+    say("77", "Zoe", "j'ai trop mal au ventre depuis hier");
+    say("88", "Max", "ici ca dessine enormement en cours d'art");
+    say("55", "Paul", "ok ok");                               // trop court : ignore
+    say("88", "Max", "j'ai fini mon grand tableau aujourd'hui");
+    say("55", "Paul", "ce match etait incroyable hier soir");
+    await until(() => meta.prompts.length === 1, 8000);
+    assert.strictEqual(client.sent.length, 0, "rien n'est envoye dans le groupe");
+    const p = meta.prompts[0];
+    assert.ok(p.includes("OBSERVATION SILENCIEUSE") && p.includes("<<<") && p.includes("Paulo"));
+    assert.ok(!p.includes("ne veux pas de notes"), "le texte de la personne qui a refuse n'est pas analyse");
+    await sleep(50);
+    assert.deepStrictEqual(memory.notesOf("55"), ["aime le foot et s'appelle Paulo"], "1 note max par personne");
+    assert.deepStrictEqual(memory.notesOf("66"), [], "opt-out respecte");
+    assert.deepStrictEqual(memory.notesOf("77"), [], "note sensible refusee");
+    assert.strictEqual(client.sent.length, 0);
+  });
+  await test("observation : desactivable, et jamais dans une conversation bloquee", async () => {
+    const off = everyone({ targets: [], memory: MEMCFG({ observeGroups: false }) });
+    for (let i = 0; i < 6; i++) off.client.deliver("888@g.us", "message numero " + i + " du groupe", { group: true, author: "55@c.us", name: "Paul", chatName: "Classe" });
+    await sleep(3600);
+    assert.strictEqual(off.meta.prompts.length, 0, "observation coupee");
+    const blk = everyone({ targets: [{ id: "999@g.us", name: "Bloque", kind: "group", enabled: false }], memory: MEMCFG() });
+    for (let i = 0; i < 6; i++) blk.client.deliver("999@g.us", "message numero " + i + " du groupe", { group: true, author: "55@c.us", name: "Paul", chatName: "Bloque" });
+    await sleep(3600);
+    assert.strictEqual(blk.meta.prompts.length, 0, "groupe bloque : aucune ecoute");
+  });
   await test("oublier : MP et groupe, sans appeler Meta AI, seulement SES notes", async () => {
     const { client, meta, memory } = everyone();
     memory.addNote("55", "Paul", "aime le foot"); memory.addNote("66", "Lea", "adore le dessin");
