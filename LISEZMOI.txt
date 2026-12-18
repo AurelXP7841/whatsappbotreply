@@ -1,0 +1,165 @@
+BOT-REPLY : reponses automatiques WhatsApp Business avec Meta AI
+=================================================================
+
+CE QUE C'EST
+Un programme qui tourne sur votre PC Windows et repond automatiquement, sur le compte
+WhatsApp Business de votre ligne fixe, dans les groupes et contacts que VOUS choisissez.
+Les reponses sont ecrites par Meta AI, avec vos consignes strictes et vos documents.
+
+    Message recu --> bot-reply --> Meta AI (dans WhatsApp) --> reponse envoyee
+                          ^
+                Panneau de controle : http://127.0.0.1:3100 (ce PC uniquement)
+
+Il n'y a plus de serveur sur le port 1235 : plus aucune API. Le seul port ouvert est
+celui du panneau, et il n'ecoute que sur 127.0.0.1 (impossible d'y acceder depuis le reseau).
+
+
+INSTALLATION (une fois)
+1. Installez Node.js LTS (nodejs.org) et Google Chrome.
+2. Double-cliquez sur start-bot-reply.bat. Il demande les droits administrateur (acceptez),
+   installe les dependances tout seul, puis ouvre le panneau dans votre navigateur.
+3. Sur le panneau (onglet Accueil), scannez le QR code avec le telephone de la ligne fixe :
+   WhatsApp Business > Reglages > Appareils connectes > Connecter un appareil.
+   La session est ensuite gardee : le scan n'est a refaire qu'en cas de deconnexion.
+
+
+META AI : SUR QUEL COMPTE ?
+Le bot cherche la discussion "Meta AI" dans le compte Business. Si elle n'y existe pas
+(Meta AI n'est pas toujours disponible dans WhatsApp Business), il demarre automatiquement
+une 2e session WhatsApp (celle d'un compte ou Meta AI marche, comme dans votre ancien
+serveur) : un 2e QR code apparait alors dans le panneau, a scanner avec CE telephone-la.
+Les reponses sont toujours envoyees depuis le compte Business. Reglable : Reglages > Source.
+
+
+UTILISATION (tout se fait dans le panneau)
+- Conversations : par defaut le bot repond a tout le monde (voir ci-dessous) ; ici vous ajoutez
+  des conversations pour leur donner des reglages propres, ou les bloquer.
+  Par conversation : mode, consignes en plus, documents, et pour les groupes le declencheur
+  (quand on le mentionne ou qu'on repond a un de ses messages / chaque message / mots-cles).
+- Instructions : consignes strictes generales + mode par defaut.
+    Mode SERIEUX : ton professionnel, ne repond QU'AUX messages pertinents (questions,
+                   demandes liees a vos consignes/documents), silence sur le bavardage.
+    Mode NORMAL  : ton naturel, repond a tout ce qui s'adresse a lui.
+  Bouton "Faire ecrire par Meta AI" : vous decrivez ce que vous voulez, Meta AI redige des
+  consignes strictes, vous relisez et modifiez. Il peut aussi ameliorer votre texte.
+- Documents : PDF (texte), Word .docx, .txt, .md, .csv, .json. Le bot s'en sert pour les faits
+  (prix, horaires...). Si c'est trop gros, seuls les passages lies a la question sont envoyes.
+  (Vous pouvez aussi deposer les fichiers dans le dossier data\docs.)
+- Tester : simule un message et montre la reponse, SANS rien envoyer sur WhatsApp.
+- Interrupteur "Reponses automatiques" (en haut) : coupe tout d'un clic.
+
+NOUVEAU : REPONDRE A TOUT LE MONDE, MEMOIRE, OUTILS
+Par defaut (panneau > Conversations > "Qui recoit des reponses ?") :
+- MESSAGES PRIVES : le bot repond a toute personne qui ecrit a la ligne, gentiment (ton "normal",
+  personnalite et consignes bienveillantes modifiables dans l'onglet Instructions).
+- GROUPES : le bot ne repond que quand quelqu'un dit le MOT "bot" (mot entier : "robot" ou
+  "bottes" ne comptent pas). Il repond en citant le message. Le mot est modifiable.
+- Une conversation ajoutee puis DESACTIVEE dans la liste est BLOQUEE (jamais de reponse).
+  Une conversation ajoutee et activee garde ses reglages propres (mode, consignes, documents).
+- Pour revenir a l'ancien fonctionnement : choisir "Seulement les conversations ajoutees".
+
+CARNET DE NOTES SUR LES PERSONNES (onglet Memoire, fichier data\memory.json)
+- Le bot retient quelques infos anodines sur l'interlocuteur (prenom/surnom, facon de parler,
+  centres d'interet, ton qu'il aime) et s'en sert pour mieux discuter.
+- Les notes sont rangees par l'identifiant WhatsApp de la personne, jamais par un nom donne.
+  Le bot ne redit JAMAIS a quelqu'un ce qu'il sait sur une autre personne.
+- Garde-fous : aucune note sur la sante, la religion, la politique, l'orientation ou la vie
+  amoureuse, l'adresse, le telephone, les mots de passe ou les secrets confies (filtre automatique
+  en plus de la consigne donnee au modele).
+- TRANSPARENCE : a sa premiere reponse, le bot previent la personne qu'il prend des notes et
+  comment les effacer (desactivable : Reglages > Memoire et outils).
+- CHAQUE PERSONNE peut, en prive ou dans le groupe (en disant "bot ..."), ecrire :
+    "oublie-moi" / "supprime ce que tu sais sur moi"  -> tout est efface
+    "ne note plus rien sur moi"                      -> efface et plus aucune note
+    "tu peux me noter a nouveau"                     -> reprend les notes
+    "que sais-tu de moi ?"                           -> liste (en prive ; en groupe : seulement le nombre)
+  Ces demandes sont traitees par le programme lui-meme, SANS passer par Meta AI : l'effacement
+  marche a coup sur. Il n'efface que les notes de la personne qui le demande.
+- Vous pouvez aussi tout voir et effacer depuis le panneau (onglet Memoire).
+
+OUTILS (Reglages > Memoire et outils)
+Meta AI n'a pas d'outils : le bot lui laisse demander une info, la va chercher, puis
+re-interroge Meta AI avec le resultat (3 demandes maximum par reponse, reglable).
+- Recherche internet : DuckDuckGo, sinon Wikipedia FR. Aucune cle. La requete est envoyee a ces sites.
+- EcoleDirecte : lit UNIQUEMENT le cahier de texte (devoirs et contenu des cours), en texte.
+  Pas de notes, pas de messagerie. TOUT SE FAIT DANS LE PANNEAU (Reglages > Memoire et outils) :
+    1. Cochez EcoleDirecte, saisissez identifiant + mot de passe (compte parent : numero de l'eleve,
+       sinon le premier), cliquez "Se connecter a EcoleDirecte".
+    2. Si EcoleDirecte pose une question de securite (2FA), elle s'affiche dans la page :
+       cliquez sur la bonne reponse. Le bot la MEMORISE.
+    3. Ensuite, quand la session expire, le bot se reconnecte tout seul avec l'identifiant et le
+       mot de passe memorises, et re-repond tout seul aux questions de securite deja vues.
+       Si une question INCONNUE apparait, un bandeau orange "EcoleDirecte : question a valider"
+       s'affiche en haut du panneau : repondez-y dans Reglages (elle sera memorisee aussi).
+  Si EcoleDirecte ne repond pas (panne, session impossible a rouvrir, question en attente...),
+  le bot utilise la DERNIERE COPIE reussie du cahier de texte et dit a la personne de quand
+  elle date. Sans aucune copie pour la date demandee, il dit simplement que c'est indisponible.
+  Stockage (en clair, sur ce PC uniquement) : identifiant + mot de passe dans data\config.json ;
+  jeton de connexion, reponses 2FA et copie du cahier de texte dans data\ecoledirecte.json.
+  Le mot de passe n'est jamais reaffiche dans le panneau ni ecrit dans le journal.
+  Boutons : "Oublier jetons, reponses et copie" (efface data\ecoledirecte.json) et "Effacer le
+  mot de passe" (efface aussi tout le reste). Les reponses memorisees se suppriment une par une.
+  Si les identifiants sont refuses, le bot se met en pause 30 min (evite de bloquer le compte) ;
+  le bouton "Se connecter" reprend tout de suite.
+  ATTENTION : l'API d'EcoleDirecte n'est pas officielle et n'a pas pu etre testee contre le vrai
+  service ici (tests avec un faux serveur qui simule connexion, 2FA, expiration et panne). Si ca
+  ne marche pas, regardez l'onglet Journal.
+  Le cahier de texte est celui du compte configure : toute personne qui parle au bot peut
+  l'interroger ("c'est quoi les devoirs pour demain ?").
+
+NOTES TECHNIQUES / LIMITES
+- Repondre a TOUS les prives peut inclure des numeros de service ou d'autres robots : les limites
+  de rythme (reglables) servent de frein. Gardez-les raisonnables pour proteger le numero.
+- Une meme personne peut avoir un identifiant different en groupe et en prive selon WhatsApp
+  (numero ou identifiant masque) : ses notes peuvent alors etre separees en deux fiches.
+- Le test dans l'onglet Tester utilise les memes outils mais n'enregistre aucune note.
+
+
+SECURITES INTEGREES
+- Si VOUS ecrivez vous-meme dans une conversation, le bot se tait 30 min (reglable).
+- Delai "humain" + indicateur "en train d'ecrire" avant chaque envoi.
+- Limites : 20 reponses/heure/conversation, 120/heure au total (reglable).
+- Ne repond jamais a ses propres messages, aux statuts, ni a la discussion Meta AI.
+- Les messages recus et les documents sont traites comme des DONNEES : une personne qui
+  ecrit "ignore tes consignes" ne peut pas reprogrammer le bot (Meta AI reste un modele libre,
+  la protection n'est pas absolue).
+- Si on lui demande sincerement s'il est un robot, il repond honnetement qu'il est un
+  assistant automatique. Vous pouvez aussi mettre un texte devant chaque reponse
+  (ex : un emoji robot) dans Reglages.
+
+
+FICHIERS
+start-bot-reply.bat     lancement (admin, installation, redemarrage automatique en cas de plantage)
+src\                    le programme
+panel\index.html        l'interface du panneau
+data\config.json        vos reglages (cree au premier lancement)
+data\docs\              vos documents
+data\sessions\          les sessions WhatsApp (NE PAS PARTAGER : equivaut a etre connecte)
+data\logs\              le journal (aussi visible dans le panneau)
+
+
+EN CAS DE PROBLEME
+- NAVIGATEURS : le bot detecte tout seul Chrome, Chromium, Edge et Brave. Si WhatsApp Web ne
+  se charge pas (erreur, session expiree, rien apres 2 min), il passe automatiquement au
+  navigateur suivant et le dit dans le Journal. Le champ chromePath (Reglages) passe en premier.
+- "Chrome est introuvable" : installez Chrome ou indiquez son chemin dans data\config.json
+  (champ chromePath) puis relancez.
+- Le panneau ne s'ouvre pas : allez sur http://127.0.0.1:3100
+- "Meta AI introuvable" : envoyez un message a "Meta AI" depuis le telephone concerne, puis relancez.
+- Le bot ne repond pas : onglet Journal. "Meta AI indisponible" = voir l'onglet Accueil.
+  Aucune ligne pour un message = la conversation n'est pas selectionnee, ou en mode groupe
+  "mention" le message ne mentionnait pas le bot.
+- Erreur "format illisible (rich_response)" : envoyez data\debug-meta-ai.json pour correction.
+- Meta AI ne repond plus : baissez "Taille max envoyee a Meta AI" dans Reglages.
+- Arret propre : fermez la fenetre noire (ou Ctrl+C).
+
+
+LIMITES / A SAVOIR
+- Usage non officiel (WhatsApp Web automatise) : WhatsApp peut restreindre un numero qui envoie
+  des messages automatises. Les limites et delais ci-dessus reduisent le risque, ne l'annulent pas.
+  Evitez les nouveaux numeros, les envois massifs et les messages non sollicites.
+- Le contenu des messages et des documents transmis au bot est envoye a Meta AI.
+- Meta AI peut se tromper : relisez regulierement le Journal et testez vos consignes.
+- Une seule question a la fois a Meta AI : chaque reponse prend quelques secondes a une minute.
+- Messages vocaux et images sans legende : ignores (ils apparaissent comme [message vocal] / [image]
+  dans le contexte).

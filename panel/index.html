@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bot-reply</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#fff; --ink:#15191f; --muted:#667085; --line:#e3e6eb; --accent:#0f766e; --accent-ink:#fff;
+  --ok:#15803d; --warn:#b45309; --bad:#b91c1c; --soft:#eef2f5; --code:#f1f3f5;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#111418; --card:#1a1f26; --ink:#e8ebef; --muted:#97a1ae; --line:#2b323b; --accent:#2dd4bf; --accent-ink:#06201d;
+         --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --soft:#232a33; --code:#12161b; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.bar{max-width:1000px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:18px;letter-spacing:-.01em}
+.brand small{font-weight:500;color:var(--muted);margin-left:6px}
+.grow{flex:1}
+.master{display:flex;align-items:center;gap:10px;font-weight:600}
+.switch{position:relative;width:46px;height:26px;display:inline-block}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:#9aa4b2;border-radius:26px;transition:.15s;cursor:pointer}
+.switch span:before{content:"";position:absolute;height:20px;width:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.15s}
+.switch input:checked + span{background:var(--accent)}
+.switch input:checked + span:before{transform:translateX(20px)}
+nav{max-width:1000px;margin:0 auto;padding:0 12px;display:flex;gap:2px;overflow-x:auto}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font:inherit;color:var(--muted);cursor:pointer;white-space:nowrap}
+nav button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 80px}
+section{display:none}
+section.on{display:block}
+h2{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
+h3{font-size:15px;margin:0 0 8px}
+.lead{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+label.f{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}
+.hint{color:var(--muted);font-size:13px;margin:2px 0 0}
+input[type=text],input[type=number],select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+textarea{resize:vertical;min-height:90px;line-height:1.45}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+button.btn{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:8px;cursor:pointer}
+button.btn:hover{background:var(--soft)}
+button.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.btn.primary:hover{filter:brightness(1.06)}
+button.btn.danger{color:var(--bad)}
+button.btn:disabled{opacity:.55;cursor:wait}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12.5px;font-weight:600;background:var(--soft);color:var(--muted)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.pill.warn{background:color-mix(in srgb,var(--warn) 17%,transparent);color:var(--warn)}
+p.ok{color:var(--ok)} p.warn{color:var(--warn)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}
+.kv dt{color:var(--muted)} .kv dd{margin:0}
+.stat{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.stat small{display:block;font-size:12.5px;font-weight:500;color:var(--muted);letter-spacing:0}
+img.qr{width:240px;height:240px;border-radius:8px;border:1px solid var(--line);background:#fff;display:block;margin-top:10px}
+ol.steps{margin:6px 0 0 18px;padding:0} ol.steps li{margin:4px 0}
+.tg{border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:12px}
+.tg > .head{display:flex;gap:10px;align-items:center;padding:12px 14px;flex-wrap:wrap}
+.tg .name{font-weight:600}
+.tg .body{padding:0 14px 14px;border-top:1px solid var(--line)}
+.tg.off{opacity:.6}
+.cols{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:13px;background:var(--bg)}
+.list{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.item{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:var(--card);border:0;padding:6px 12px;font:inherit;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:26px;text-align:center;color:var(--muted);cursor:pointer}
+.drop.over{border-color:var(--accent);color:var(--ink);background:var(--soft)}
+.result{white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:12px 14px;margin-top:12px}
+.log{font:12.5px/1.5 ui-monospace,Consolas,monospace;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:12px;height:62vh;overflow:auto;white-space:pre-wrap;word-break:break-word}
+.log .error{color:var(--bad)} .log .warn{color:var(--warn)}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:99px;opacity:0;transition:.2s;pointer-events:none;font-weight:600;z-index:20}
+#toast.show{opacity:1;transform:translateX(-50%)}
+#toast.err{background:var(--bad);color:#fff}
+.empty{color:var(--muted);padding:18px;text-align:center}
+.small{font-size:13px;color:var(--muted)}
+@media (max-width:560px){ img.qr{width:100%;height:auto} }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">bot-reply<small>WhatsApp Business + Meta AI</small></div>
+    <div class="grow"></div>
+    <span id="hdrPills" class="row"></span>
+    <label class="master" title="Interrupteur général : coupe toutes les réponses automatiques">
+      Réponses automatiques
+      <span class="switch"><input type="checkbox" id="master"><span></span></span>
+    </label>
+  </div>
+  <nav id="tabs">
+    <button data-t="home" class="on">Accueil</button>
+    <button data-t="chats">Conversations</button>
+    <button data-t="instr">Instructions</button>
+    <button data-t="docs">Documents</button>
+    <button data-t="test">Tester</button>
+    <button data-t="mem">Mémoire</button>
+    <button data-t="set">Réglages</button>
+    <button data-t="logs">Journal</button>
+  </nav>
+</header>
+
+<main>
+<!-- ACCUEIL -->
+<section id="s-home" class="on">
+  <h2>Accueil</h2>
+  <p class="lead">État des connexions et de l'activité. Rien n'est envoyé tant qu'aucune conversation n'est sélectionnée.</p>
+  <div id="sessions"></div>
+  <div class="grid" id="stats"></div>
+  <div class="card" style="margin-top:14px">
+    <h3>Pour démarrer</h3>
+    <ol class="steps">
+      <li>Scannez le QR code avec le téléphone de la ligne fixe (WhatsApp Business &gt; Réglages &gt; Appareils connectés).</li>
+      <li>Onglet <b>Conversations</b> : choisissez les groupes et contacts à qui le bot répond.</li>
+      <li>Onglet <b>Instructions</b> : écrivez les consignes (ou faites-les générer par Meta AI), ajoutez des <b>Documents</b>.</li>
+      <li>Onglet <b>Tester</b> : vérifiez les réponses sans rien envoyer sur WhatsApp.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- CONVERSATIONS -->
+<section id="s-chats">
+  <h2>Conversations</h2>
+  <div class="card">
+    <h3>Qui reçoit des réponses ?</h3>
+    <select id="scope">
+      <option value="everyone">Tout le monde : messages privés + groupes quand on dit le mot « bot »</option>
+      <option value="targets">Seulement les conversations ajoutées ci-dessous</option>
+    </select>
+    <div id="scopeKw">
+      <label class="f">Mot qui appelle le bot dans un groupe (mot entier : « robot » ou « bottes » ne comptent pas)</label>
+      <input type="text" id="grpKw" placeholder="bot">
+    </div>
+    <p class="hint" id="scopeHint"></p>
+  </div>
+  <h3>Conversations avec réglages propres <span id="selCount" class="pill"></span></h3>
+  <p class="lead">Une conversation ajoutée ici peut avoir son mode, ses consignes et ses documents. En mode « tout le monde », <b>désactiver</b> une conversation ajoutée la <b>bloque</b> : le bot ne lui répond jamais.</p>
+  <div id="targets"></div>
+
+  <div class="card">
+    <h3>Ajouter une conversation</h3>
+    <div class="row" style="margin-bottom:10px">
+      <input type="text" id="chatSearch" placeholder="Rechercher un groupe ou un contact…" style="flex:1;min-width:180px">
+      <span class="seg" id="kindSeg">
+        <button data-k="all" class="on">Tous</button><button data-k="group">Groupes</button><button data-k="contact">Contacts</button>
+      </span>
+      <button class="btn" id="chatRefresh">Actualiser</button>
+    </div>
+    <div class="list" id="chatList"><div class="empty">Chargement…</div></div>
+    <label class="f">Ou ajouter un numéro (format international, sans +)</label>
+    <div class="row">
+      <input type="text" id="numIn" placeholder="33612345678" style="max-width:260px">
+      <button class="btn" id="numAdd">Ajouter</button>
+    </div>
+  </div>
+</section>
+
+<!-- INSTRUCTIONS -->
+<section id="s-instr">
+  <h2>Instructions</h2>
+  <p class="lead">Les consignes générales s'appliquent à toutes les conversations sélectionnées (chaque conversation peut y ajouter les siennes).</p>
+  <div class="card">
+    <div class="cols">
+      <div><label class="f" style="margin-top:0">Nom du bot</label><input type="text" id="botName" placeholder="Ex : Léo"><p class="hint">Le bot se présente sous ce nom. Il ne dit jamais « Meta AI ».</p></div>
+      <div><label class="f" style="margin-top:0">Personnalité</label><textarea id="personality" rows="2" style="min-height:0" placeholder="Ex : chaleureux, direct, un peu d'humour, tutoie"></textarea></div>
+    </div>
+    <label class="f">Mode par défaut</label>
+    <div class="row">
+      <span class="seg" id="modeSeg"><button data-m="serieux">Sérieux</button><button data-m="normal">Normal</button></span>
+    </div>
+    <p class="hint"><b>Sérieux</b> : ton professionnel, le bot ne répond <u>qu'aux messages pertinents</u> (questions, demandes) et reste silencieux sur le bavardage et le hors-sujet. <b>Normal</b> : ton naturel, répond à tout ce qui s'adresse à lui.</p>
+    <label class="f">Consignes strictes</label>
+    <textarea id="instr" rows="14" placeholder="Ex : Tu es l'assistant du cabinet X. Tu réponds uniquement sur les horaires, les tarifs et la prise de rendez-vous. Tu ne donnes jamais de conseil médical…"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="instrSave">Enregistrer</button><span class="small" id="instrCount"></span></div>
+  </div>
+  <div class="card">
+    <h3>✨ Faire écrire les consignes par Meta AI</h3>
+    <p class="hint" style="margin-bottom:6px">Décrivez en quelques mots ce que vous voulez ; Meta AI rédige des consignes strictes que vous pouvez relire et modifier. Il peut aussi améliorer le texte déjà écrit ci-dessus.</p>
+    <textarea id="genDesc" rows="4" placeholder="Ex : Je tiens un garage à Lyon. Le bot répond aux clients sur les horaires, les devis et les rendez-vous, reste poli et bref, et me renvoie la main pour tout litige."></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="btn primary" id="genNew">Générer</button>
+      <button class="btn" id="genImprove">Améliorer le texte actuel</button>
+      <span class="small" id="genStatus"></span>
+    </div>
+    <div id="genOut" style="display:none">
+      <div class="result" id="genText"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn primary" id="genUse">Remplacer mes consignes</button>
+        <button class="btn" id="genAppend">Ajouter à la suite</button>
+        <button class="btn" id="genDrop">Ignorer</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DOCUMENTS -->
+<section id="s-docs">
+  <h2>Documents d'information</h2>
+  <p class="lead">Tarifs, FAQ, règlement… Le bot s'y appuie pour répondre. Formats : PDF (avec du vrai texte), Word (.docx), .txt, .md, .csv, .json. Quand il y a beaucoup de contenu, seuls les passages liés à la question sont transmis.</p>
+  <label class="drop" id="drop">
+    Glissez vos fichiers ici ou cliquez pour choisir
+    <input type="file" id="fileIn" multiple hidden accept=".pdf,.docx,.txt,.md,.csv,.json">
+  </label>
+  <div id="docList" style="margin-top:14px"></div>
+</section>
+
+<!-- TESTER -->
+<section id="s-test">
+  <h2>Tester</h2>
+  <p class="lead">Simule un message reçu et affiche la réponse de Meta AI avec vos consignes et documents. <b>Rien n'est envoyé sur WhatsApp.</b></p>
+  <div class="card">
+    <div class="cols">
+      <div><label class="f" style="margin-top:0">Conversation simulée</label><select id="testTarget"></select></div>
+      <div><label class="f" style="margin-top:0">Mode</label><select id="testMode"><option value="">Selon la conversation</option><option value="serieux">Sérieux</option><option value="normal">Normal</option></select></div>
+    </div>
+    <label class="f">Message reçu</label>
+    <textarea id="testMsg" rows="3" placeholder="Bonjour, vous êtes ouverts samedi ?"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="testGo">Tester</button><span class="small" id="testStatus"></span></div>
+    <div id="testOut"></div>
+  </div>
+</section>
+
+<!-- REGLAGES -->
+<section id="s-set">
+  <h2>Réglages</h2>
+  <p class="lead">Les valeurs par défaut conviennent dans la plupart des cas. Un rythme « humain » et des limites protègent le numéro.</p>
+  <div class="card" id="setLimits"></div>
+  <div class="card">
+    <h3>Mémoire et outils</h3>
+    <label class="row"><input type="checkbox" id="memOn"> Carnet de notes sur les personnes (prénom, façon de parler, centres d'intérêt…)</label>
+    <label class="row" style="margin-top:6px"><input type="checkbox" id="memNotice"> Prévenir chaque personne, une seule fois, que le bot prend des notes et comment les effacer</label>
+    <p class="hint">Chacun peut écrire « oublie-moi » (en privé, ou « bot oublie-moi » dans un groupe) pour tout effacer, « ne note plus rien sur moi » pour refuser, ou « que sais-tu de moi » pour voir. Aucune note sur la santé, la religion, l'adresse, le téléphone, etc.</p>
+    <label class="row" style="margin-top:12px"><input type="checkbox" id="toolSearch"> Recherche sur internet (DuckDuckGo, sinon Wikipédia)</label>
+    <p class="hint">La requête de recherche est envoyée à ces sites.</p>
+    <label class="row" style="margin-top:12px"><input type="checkbox" id="edOn"> EcoleDirecte : lire le cahier de texte (texte seulement, ni notes ni messagerie)</label>
+    <div class="cols">
+      <div><label class="f">Identifiant EcoleDirecte</label><input type="text" id="edUser" autocomplete="off"></div>
+      <div><label class="f">Mot de passe</label><input type="password" id="edPass" autocomplete="new-password" placeholder=""><p class="hint" id="edPassHint"></p></div>
+      <div><label class="f">Numéro d'élève (compte parent, optionnel)</label><input type="text" id="edKid" placeholder="vide = premier élève"></div>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" id="edConnect">Se connecter à EcoleDirecte</button> <button class="btn" id="edWipe">Oublier jetons, réponses et copie</button> <button class="btn danger" id="edClear">Effacer le mot de passe</button></div>
+    <div id="edBox" style="margin-top:12px"></div>
+    <p class="hint">Tout se fait ici : si EcoleDirecte pose une question de sécurité, elle s'affiche ci-dessus ; choisissez la bonne réponse. Le bot <b>mémorise</b> l'identifiant, le mot de passe et vos réponses (fichiers data/config.json et data/ecoledirecte.json, en clair, sur ce PC) pour se reconnecter tout seul quand la session expire, y compris en re-répondant aux questions déjà vues. Si EcoleDirecte est injoignable, le bot utilise <b>la dernière copie</b> réussie du cahier de texte et précise sa date. Le mot de passe n'est jamais réaffiché ni écrit dans le journal. L'accès passe par une API non officielle : elle peut changer ou être bloquée.</p>
+  </div>
+  <div class="card">
+    <h3>Général</h3>
+    <div class="cols">
+      <div><label class="f" style="margin-top:0">Source de Meta AI</label>
+        <select id="setSource">
+          <option value="auto">Automatique (Business, sinon 2e compte)</option>
+          <option value="business">Compte Business uniquement</option>
+          <option value="perso">2e compte WhatsApp (perso)</option>
+        </select>
+        <p class="hint">Changement pris en compte au prochain démarrage.</p></div>
+      <div><label class="f" style="margin-top:0">Texte devant chaque réponse</label><input type="text" id="setPrefix" placeholder="ex : 🤖 (vide = aucun)"></div>
+      <div><label class="f" style="margin-top:0">Fuseau horaire</label><input type="text" id="setTz"></div>
+      <div><label class="f" style="margin-top:0">Chemin de Chrome (si introuvable)</label><input type="text" id="setChrome" placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"></div>
+    </div>
+    <div class="card" id="pwCard" style="margin-top:16px;display:none">
+      <h3 style="margin-top:0">Mot de passe du panneau</h3>
+      <div id="pwWarn" style="display:none;color:#ff7b72;margin-bottom:8px"><b>Vous utilisez encore le mot de passe par défaut : changez-le maintenant.</b></div>
+      <label class="f" style="margin-top:0">Mot de passe actuel</label><input type="password" id="pwCur" autocomplete="current-password">
+      <label class="f">Nouveau mot de passe (8 caractères minimum)</label><input type="password" id="pwNew" autocomplete="new-password">
+      <button class="btn" id="pwSave" style="margin-top:10px">Changer le mot de passe</button>
+    </div>
+    <label class="row" style="margin-top:12px"><input type="checkbox" id="setOpen"> Ouvrir ce panneau automatiquement au démarrage</label>
+    <p class="hint">Port du panneau : <b id="setPort"></b> (modifiable dans data/config.json, local à ce PC).</p>
+  </div>
+  <button class="btn primary" id="setSave">Enregistrer les réglages</button>
+</section>
+
+<!-- MEMOIRE -->
+<section id="s-mem">
+  <h2>Mémoire</h2>
+  <p class="lead">Ce que le bot a noté sur les personnes (fichier data/memory.json, sur ce PC). Les personnes peuvent aussi tout effacer elles-mêmes en l'écrivant au bot.</p>
+  <div id="memList"></div>
+  <button class="btn danger" id="memClear">Tout effacer</button>
+</section>
+
+<!-- JOURNAL -->
+<section id="s-logs">
+  <h2>Journal</h2>
+  <p class="lead">Ce que fait le bot en direct (fichier : data/logs/bot-reply.log).</p>
+  <div class="log" id="logBox"></div>
+</section>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function api(path, method = "GET", body) {
+  const opt = { method };
+  if (method !== "GET") { opt.headers = { "Content-Type": "application/json" }; opt.body = JSON.stringify(body === undefined ? {} : body); }
+  const r = await fetch(path, opt);
+  if (r.status === 401) { location.reload(); throw new Error("Connexion requise"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Erreur " + r.status);
+  return j;
+}
+let toastT;
+function toast(msg, err) {
+  const t = $("#toast"); t.textContent = msg; t.className = "show" + (err ? " err" : "");
+  clearTimeout(toastT); toastT = setTimeout(() => (t.className = ""), err ? 4500 : 1800);
+}
+
+let cfg = null, docsList = [], chats = [], status = null, kindFilter = "all";
+let tab = "home";
+
+async function save(msg) {
+  try { cfg = await api("/api/config", "POST", cfg); toast(msg || "Enregistré"); } catch (e) { toast(e.message, true); }
+  renderHeader(); renderTargets(); renderTestTargets();
+}
+
+/* ---------- onglets ---------- */
+$("#tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  tab = b.dataset.t;
+  $$("#tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  $$("main > section").forEach((s) => s.classList.toggle("on", s.id === "s-" + tab));
+  if (tab === "chats") loadChats(false);
+  if (tab === "docs") loadDocs();
+  if (tab === "mem") loadMem();
+  if (tab === "logs") pollLogs();
+});
+
+/* ---------- en-tete + accueil ---------- */
+const STATE = {
+  idle: ["Arrêté", ""], starting: ["Démarrage…", "warn"], qr: ["QR code à scanner", "warn"], authenticated: ["Authentifié, chargement…", "warn"],
+  ready: ["Connecté", "ok"], disconnected: ["Déconnecté, reconnexion…", "bad"], error: ["Erreur", "bad"],
+};
+const pill = (txt, cls) => `<span class="pill ${cls || ""}">${esc(txt)}</span>`;
+
+function renderHeader() {
+  if (!cfg) return;
+  $("#master").checked = cfg.enabled;
+  if (!status) return;
+  const biz = status.sessions.find((s) => s.name === "business");
+  const [t, c] = STATE[biz ? biz.state : "idle"];
+  $("#hdrPills").innerHTML = pill("WhatsApp : " + t, c) + pill(status.meta.usable ? "Meta AI : prêt" : "Meta AI : en attente", status.meta.usable ? "ok" : "warn") +
+    (status.ed && status.ed.pending ? pill("EcoleDirecte : question à valider (Réglages)", "warn") : "");
+}
+$("#master").addEventListener("change", (e) => { cfg.enabled = e.target.checked; save(cfg.enabled ? "Réponses automatiques activées" : "Réponses automatiques coupées"); });
+
+function renderHome() {
+  if (!status) return;
+  $("#sessions").innerHTML = status.sessions.map((s) => {
+    const [t, c] = STATE[s.state] || ["?", ""];
+    const acc = s.account && s.account.number ? `<dt>Compte</dt><dd>${esc(s.account.name || "—")} · +${esc(s.account.number)}</dd>` : "";
+    const qr = s.qr ? `<div><b>Scannez ce QR code</b> avec le téléphone concerné : WhatsApp (Business) &gt; Réglages &gt; Appareils connectés &gt; Connecter un appareil.<img class="qr" alt="QR code" src="${s.qr}"></div>` : "";
+    const err = s.error && (s.state === "error") ? `<dt>Erreur</dt><dd>${esc(s.error)}</dd>` : "";
+    return `<div class="card"><div class="row"><h3 style="margin:0">${esc(s.label)}</h3>${pill(t, c)}</div><dl class="kv" style="margin:10px 0 0">${acc}${err}</dl>${qr}</div>`;
+  }).join("") + `<div class="card"><div class="row"><h3 style="margin:0">Meta AI (le « cerveau »)</h3>${pill(status.meta.usable ? "Prêt" : "En attente", status.meta.usable ? "ok" : "warn")}</div>
+    <p class="hint" style="margin-top:8px">${status.meta.usable ? "Utilisé via le " + (status.meta.where === "business" ? "compte Business." : "2e compte WhatsApp.") : esc(status.meta.note || "Se connecte automatiquement une fois WhatsApp connecté.")}</p></div>`;
+  const s = status.stats;
+  $("#stats").innerHTML = [
+    [s.replies, "réponses envoyées (depuis le démarrage)"], [s.lastHour, "réponses sur la dernière heure"], [s.silent, "messages jugés sans réponse à donner"],
+    [status.targets, "conversation(s) active(s)"], [s.errors, "erreur(s)"],
+  ].map(([n, l]) => `<div class="card" style="margin:0"><div class="stat">${n}<small>${l}</small></div></div>`).join("");
+}
+
+async function pollStatus() {
+  try { status = await api("/api/status"); if (status.defaultPassword && !window.__pwNag) { window.__pwNag = 1; toast("Changez le mot de passe par défaut : Réglages > Mot de passe du panneau", true); } renderHeader(); if (tab === "home") renderHome(); } catch (e) { /* serveur arrete */ }
+}
+
+/* ---------- conversations ---------- */
+const TRIG = { mention: "Sur mention (@) ou réponse à mon message", all: "Chaque message du groupe", keywords: "Seulement si un mot-clé apparaît" };
+function renderTargets() {
+  if (!cfg) return;
+  $("#selCount").textContent = cfg.targets.length;
+  $("#targets").innerHTML = cfg.targets.length ? cfg.targets.map((t, i) => {
+    const docOpts = docsList.map((d) => `<label class="chip"><input type="checkbox" data-i="${i}" data-doc="${esc(d.name)}" ${t.docs.includes(d.name) ? "checked" : ""}> ${esc(d.name)}</label>`).join("") || '<span class="small">Aucun document ajouté.</span>';
+    const group = t.kind === "group";
+    return `<div class="tg ${t.enabled ? "" : "off"}">
+      <div class="head">
+        <label class="switch"><input type="checkbox" data-i="${i}" data-f="enabled" ${t.enabled ? "checked" : ""}><span></span></label>
+        <span class="name">${esc(t.name)}</span>${pill(group ? "Groupe" : "Contact")}
+        <span class="grow" style="flex:1"></span>
+        <button class="btn danger" data-rm="${i}">Retirer</button>
+      </div>
+      <div class="body">
+        <div class="cols">
+          <div><label class="f">Mode</label><select data-i="${i}" data-f="mode">
+            <option value="" ${t.mode === "" ? "selected" : ""}>Par défaut (${cfg.mode === "serieux" ? "sérieux" : "normal"})</option>
+            <option value="serieux" ${t.mode === "serieux" ? "selected" : ""}>Sérieux (ne répond qu'aux messages pertinents)</option>
+            <option value="normal" ${t.mode === "normal" ? "selected" : ""}>Normal</option></select></div>
+          ${group ? `<div><label class="f">Quand répondre dans ce groupe ?</label><select data-i="${i}" data-f="trigger">${Object.entries(TRIG).map(([k, v]) => `<option value="${k}" ${t.trigger === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>` : ""}
+          ${group && t.trigger !== "all" ? `<div><label class="f">Mots-clés (séparés par des virgules)</label><input type="text" data-i="${i}" data-f="keywords" value="${esc(t.keywords.join(", "))}" placeholder="prix, horaires, rdv"></div>` : ""}
+        </div>
+        <label class="f">Consignes en plus pour cette conversation (optionnel, prioritaires)</label>
+        <textarea rows="3" data-i="${i}" data-f="instructions" placeholder="Ex : Ce groupe est celui des livreurs : réponds uniquement sur les créneaux de livraison.">${esc(t.instructions)}</textarea>
+        <label class="f">Documents utilisés</label>
+        <div class="chips">${docOpts}</div>
+        <p class="hint">Aucune case cochée = tous les documents.</p>
+      </div></div>`;
+  }).join("") : '<div class="card empty">Aucune conversation sélectionnée : le bot ne répond à personne.</div>';
+}
+$("#targets").addEventListener("change", (e) => {
+  const el = e.target, i = el.dataset.i; if (i === undefined) return;
+  const t = cfg.targets[i];
+  if (el.dataset.doc) { const d = el.dataset.doc; t.docs = el.checked ? [...new Set([...t.docs, d])] : t.docs.filter((x) => x !== d); }
+  else if (el.dataset.f === "enabled") t.enabled = el.checked;
+  else if (el.dataset.f === "keywords") t.keywords = el.value.split(",").map((s) => s.trim()).filter(Boolean);
+  else t[el.dataset.f] = el.value;
+  save();
+});
+$("#targets").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-rm]"); if (!b) return;
+  const t = cfg.targets[b.dataset.rm];
+  if (!confirm("Retirer « " + t.name + " » ? Le bot ne lui répondra plus.")) return;
+  cfg.targets.splice(b.dataset.rm, 1); save("Retiré");
+});
+
+async function loadChats(force) {
+  $("#chatList").innerHTML = '<div class="empty">Chargement…</div>';
+  try { chats = await api("/api/chats" + (force ? "?refresh=1" : "")); } catch (e) { chats = []; $("#chatList").innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  renderChatList();
+}
+function renderChatList() {
+  const q = $("#chatSearch").value.trim().toLowerCase();
+  const sel = new Set(cfg.targets.map((t) => t.id));
+  const rows = chats.filter((c) => !sel.has(c.id) && (kindFilter === "all" || c.kind === kindFilter) && (!q || c.name.toLowerCase().includes(q)));
+  $("#chatList").innerHTML = rows.length ? rows.slice(0, 200).map((c) =>
+    `<div class="item"><span class="n">${esc(c.name)}</span>${pill(c.kind === "group" ? "Groupe" : "Contact")}<button class="btn" data-add="${esc(c.id)}">Ajouter</button></div>`).join("")
+    : '<div class="empty">Aucune conversation à afficher.</div>';
+}
+$("#chatList").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-add]"); if (!b) return;
+  const c = chats.find((x) => x.id === b.dataset.add); if (!c) return;
+  cfg.targets.push({ id: c.id, name: c.name, kind: c.kind, enabled: true, mode: "", instructions: "", docs: [], trigger: c.kind === "group" ? "mention" : "all", keywords: [] });
+  save("Ajouté : " + c.name).then(renderChatList);
+});
+$("#chatSearch").addEventListener("input", renderChatList);
+$("#chatRefresh").addEventListener("click", () => loadChats(true));
+$("#kindSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return; kindFilter = b.dataset.k;
+  $$("#kindSeg button").forEach((x) => x.classList.toggle("on", x === b)); renderChatList();
+});
+$("#numAdd").addEventListener("click", async () => {
+  const btn = $("#numAdd"); btn.disabled = true;
+  try { cfg = await api("/api/add-number", "POST", { number: $("#numIn").value }); $("#numIn").value = ""; toast("Contact ajouté"); renderTargets(); renderHeader(); }
+  catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
+});
+
+/* ---------- instructions ---------- */
+function renderInstr() {
+  $("#instr").value = cfg.instructions; $("#botName").value = cfg.botName; $("#personality").value = cfg.personality;
+  $$("#modeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.m === cfg.mode));
+  countInstr();
+}
+const countInstr = () => ($("#instrCount").textContent = $("#instr").value.length + " caractères");
+$("#instr").addEventListener("input", countInstr);
+$("#instrSave").addEventListener("click", () => { cfg.botName = $("#botName").value.trim(); cfg.personality = $("#personality").value.trim(); cfg.instructions = $("#instr").value; save("Consignes enregistrées"); });
+$("#modeSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return; cfg.mode = b.dataset.m;
+  $$("#modeSeg button").forEach((x) => x.classList.toggle("on", x === b)); save("Mode par défaut : " + (cfg.mode === "serieux" ? "sérieux" : "normal"));
+});
+async function generate(improve) {
+  const desc = $("#genDesc").value.trim(), current = improve ? $("#instr").value : "";
+  if (!desc && !current.trim()) { toast("Décrivez ce que vous voulez (ou écrivez un début de consignes).", true); return; }
+  $$("#genNew,#genImprove").forEach((b) => (b.disabled = true));
+  $("#genStatus").textContent = "Meta AI rédige… (10 à 60 secondes)";
+  try {
+    const r = await api("/api/generate", "POST", { description: desc, current, mode: cfg.mode });
+    $("#genText").textContent = r.text; $("#genOut").style.display = "block"; $("#genStatus").textContent = "";
+  } catch (e) { $("#genStatus").textContent = ""; toast(e.message, true); }
+  finally { $$("#genNew,#genImprove").forEach((b) => (b.disabled = false)); }
+}
+$("#genNew").addEventListener("click", () => generate(false));
+$("#genImprove").addEventListener("click", () => generate(true));
+$("#genUse").addEventListener("click", () => { $("#instr").value = $("#genText").textContent; cfg.instructions = $("#instr").value; countInstr(); $("#genOut").style.display = "none"; save("Consignes remplacées"); });
+$("#genAppend").addEventListener("click", () => { $("#instr").value = ($("#instr").value.trim() + "\n\n" + $("#genText").textContent).trim(); cfg.instructions = $("#instr").value; countInstr(); $("#genOut").style.display = "none"; save("Ajouté aux consignes"); });
+$("#genDrop").addEventListener("click", () => ($("#genOut").style.display = "none"));
+
+/* ---------- documents ---------- */
+async function loadDocs() { try { docsList = await api("/api/docs"); } catch (e) { docsList = []; } renderDocs(); renderTargets(); }
+const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " Mo" : Math.max(1, Math.round(n / 1024)) + " Ko");
+function renderDocs() {
+  $("#docList").innerHTML = docsList.length ? docsList.map((d) =>
+    `<div class="card row" style="margin-bottom:8px"><div style="flex:1;min-width:0"><b>${esc(d.name)}</b><div class="small">${kb(d.size)} · ${d.error ? "" : d.chars.toLocaleString("fr-FR") + " caractères lus"}${d.error ? `<span style="color:var(--bad)">Illisible : ${esc(d.error)}</span>` : ""}</div></div>
+     <button class="btn danger" data-del="${esc(d.name)}">Supprimer</button></div>`).join("") : '<div class="card empty">Aucun document pour l\'instant.</div>';
+}
+$("#docList").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  if (!confirm("Supprimer « " + b.dataset.del + " » ?")) return;
+  try { docsList = await api("/api/docs/" + encodeURIComponent(b.dataset.del), "DELETE"); renderDocs(); renderTargets(); } catch (er) { toast(er.message, true); }
+});
+async function upload(files) {
+  for (const f of files) {
+    try {
+      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(f); });
+      docsList = await api("/api/docs", "POST", { name: f.name, data }); toast("Ajouté : " + f.name);
+    } catch (e) { toast(f.name + " : " + e.message, true); }
+  }
+  renderDocs(); renderTargets();
+}
+$("#fileIn").addEventListener("change", (e) => { upload([...e.target.files]); e.target.value = ""; });
+const drop = $("#drop");
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", (e) => upload([...e.dataTransfer.files]));
+
+/* ---------- tester ---------- */
+function renderTestTargets() {
+  const cur = $("#testTarget").value;
+  $("#testTarget").innerHTML = '<option value="">— Consignes générales seulement —</option>' + cfg.targets.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+  $("#testTarget").value = cur;
+}
+$("#testGo").addEventListener("click", async () => {
+  const btn = $("#testGo"); btn.disabled = true; $("#testStatus").textContent = "Meta AI réfléchit…"; $("#testOut").innerHTML = "";
+  try {
+    const r = await api("/api/test", "POST", { message: $("#testMsg").value, targetId: $("#testTarget").value, mode: $("#testMode").value });
+    const meta = `Mode ${r.mode === "serieux" ? "sérieux" : "normal"} · ${r.promptChars} caractères envoyés` + (r.docs.length ? " · documents : " + r.docs.join(", ") + (r.docsMode === "excerpts" ? " (extraits)" : "") : " · aucun document") + (r.tools && r.tools.length ? " · outils : " + r.tools.join(" | ") : "") + (r.notes && r.notes.length ? " · notes proposées (non enregistrées en test) : " + r.notes.join(" | ") : "");
+    $("#testOut").innerHTML = r.silent
+      ? `<div class="result"><b>Silence</b> — le bot n'enverrait aucune réponse (${esc(r.reason)}).</div><p class="hint">${esc(meta)}</p>`
+      : `<div class="result">${esc(r.answer)}</div><p class="hint">${esc(meta)}</p>`;
+  } catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; $("#testStatus").textContent = ""; }
+});
+
+/* ---------- réglages ---------- */
+const LIM = [
+  ["debounceSeconds", "Regrouper les messages (s)", "Attend ce délai pour regrouper plusieurs messages envoyés à la suite."],
+  ["minDelaySeconds", "Délai « humain » minimum (s)", "Avant d'envoyer, le bot « écrit » au moins ce temps."],
+  ["maxDelaySeconds", "Délai « humain » maximum (s)", ""],
+  ["cooldownSeconds", "Pause entre deux réponses (s)", "Dans une même conversation."],
+  ["maxRepliesPerHourPerChat", "Réponses max / heure / conversation", "Frein de sécurité."],
+  ["maxRepliesPerHourTotal", "Réponses max / heure au total", "Frein de sécurité global."],
+  ["ownerPauseMinutes", "Pause quand VOUS écrivez (min)", "Si vous répondez vous-même, le bot se tait ce temps dans cette conversation (0 = jamais)."],
+  ["historyMessages", "Messages précédents transmis", "Contexte donné à Meta AI."],
+  ["historyMaxAgeHours", "Âge max de ce contexte (h)", ""],
+  ["maxPromptChars", "Taille max envoyée à Meta AI (car.)", "Consignes + documents + conversation. Baissez si Meta AI ne répond plus."],
+  ["replyQuietSeconds", "Silence = réponse terminée (s)", ""],
+  ["replyTimeoutSeconds", "Abandon si Meta AI ne répond pas (s)", ""],
+  ["maxReplyChars", "Longueur max d'une réponse (car.)", ""],
+];
+function renderSettings() {
+  $("#setLimits").innerHTML = '<h3>Rythme et limites</h3><div class="cols">' + LIM.map(([k, l, h]) =>
+    `<div><label class="f" style="margin-top:0">${l}</label><input type="number" data-lim="${k}" value="${cfg.limits[k]}">${h ? `<p class="hint">${h}</p>` : ""}</div>`).join("") + "</div>";
+  $("#setSource").value = cfg.metaAI.source; $("#setPrefix").value = cfg.prefix; $("#setTz").value = cfg.timezone;
+  $("#pwCard").style.display = status && status.passwordMode ? "" : "none"; $("#pwWarn").style.display = status && status.defaultPassword ? "" : "none";
+  $("#setChrome").value = cfg.chromePath; $("#setOpen").checked = cfg.panel.autoOpen; $("#setPort").textContent = cfg.panel.port;
+  $("#memOn").checked = cfg.memory.enabled; $("#memNotice").checked = cfg.memory.notice; $("#toolSearch").checked = cfg.tools.search;
+  const ed = cfg.tools.ecoledirecte;
+  $("#edOn").checked = ed.enabled; $("#edUser").value = ed.username; $("#edKid").value = ed.studentId; $("#edPass").value = "";
+  $("#edPassHint").textContent = ed.passwordSet ? "Un mot de passe est enregistré (laissez vide pour le garder)." : "Aucun mot de passe enregistré.";
+  loadEd();
+}
+/* ---------- EcoleDirecte : connexion + question de sécurité ---------- */
+let edSt = null;
+const fdate = (t) => t ? new Date(t).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" }) : "—";
+async function loadEd() { try { edSt = await api("/api/ed"); } catch (e) { edSt = null; } renderEd(); }
+function renderEd() {
+  const box = $("#edBox"); if (!edSt) { box.innerHTML = ""; return; }
+  let h = "";
+  if (edSt.connected) h += `<p class="ok">✅ Connecté${edSt.student ? " (élève : " + esc(edSt.student) + ")" : ""}.</p>`;
+  else if (edSt.pending) h += `<p class="warn">⚠️ EcoleDirecte demande une question de sécurité.</p>`;
+  else if (edSt.configured) h += `<p class="hint">Pas de session ouverte pour le moment (le bot se reconnecte tout seul au besoin).</p>`;
+  if (edSt.lastError && !edSt.connected) h += `<p class="hint">Dernier problème : ${esc(edSt.lastError)}</p>`;
+  if (edSt.blockedUntil) h += `<p class="hint">Connexion automatique suspendue jusqu'à ${esc(fdate(edSt.blockedUntil))} (identifiants refusés : vérifiez-les puis cliquez « Se connecter »).</p>`;
+  if (edSt.pending) {
+    h += `<div class="card" style="margin:8px 0"><b>${esc(edSt.pending.question)}</b><div class="row" style="flex-wrap:wrap;margin-top:8px">` +
+      edSt.pending.choices.map((c, i) => `<button class="btn" data-edc="${i}">${esc(c)}</button>`).join("") + `</div><p class="hint">Votre réponse est mémorisée pour répondre automatiquement la prochaine fois.</p></div>`;
+  }
+  h += `<p class="hint">Dernière récupération réussie : ${esc(fdate(edSt.lastOkAt))} · Dernière copie du cahier de texte : ${esc(fdate(edSt.cachedAt))}</p>`;
+  if (edSt.answers.length) h += `<p class="hint" style="margin-top:8px">Réponses mémorisées (${edSt.answers.length}) :</p><ul>` + edSt.answers.map((a, i) => `<li>${esc(a.question)} → <b>${esc(a.label)}</b> <button class="btn danger" data-edd="${i}" style="padding:2px 8px">✕</button></li>`).join("") + "</ul>";
+  box.innerHTML = h;
+}
+async function edAction(fn, okMsg) {
+  try { const r = await fn(); edSt = r.status || r; if (okMsg) toast(okMsg); } catch (e) { toast(e.message, true); try { edSt = await api("/api/ed"); } catch (e2) { /* ignore */ } }
+  renderEd(); pollStatus();
+}
+$("#edConnect").addEventListener("click", async () => {
+  $("#edOn").checked = true;
+  Object.assign(cfg.tools.ecoledirecte, { enabled: true, username: $("#edUser").value.trim(), studentId: $("#edKid").value.trim(), password: $("#edPass").value });
+  await save("Identifiants enregistrés"); renderSettings();
+  $("#edBox").innerHTML = '<p class="hint">Connexion en cours…</p>';
+  await edAction(() => api("/api/ed/connect", "POST", {}));
+  if (edSt && edSt.connected) toast("Connecté à EcoleDirecte"); else if (edSt && edSt.pending) toast("Répondez à la question de sécurité", true);
+});
+$("#edBox").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-edc]"), d = e.target.closest("[data-edd]");
+  if (c) edAction(() => api("/api/ed/2fa", "POST", { index: Number(c.dataset.edc) }), "Réponse envoyée");
+  if (d) edAction(() => api("/api/ed/answers/" + d.dataset.edd, "DELETE", {}), "Réponse oubliée");
+});
+$("#edWipe").addEventListener("click", () => { if (confirm("Oublier le jeton de connexion, les réponses 2FA et la dernière copie du cahier de texte ?")) edAction(() => api("/api/ed/state", "DELETE", {}), "Oublié"); });
+function renderScope() {
+  $("#scope").value = cfg.scope; $("#grpKw").value = cfg.everyone.groupKeywords.join(", ");
+  $("#scopeKw").style.display = cfg.scope === "everyone" ? "" : "none";
+  $("#scopeHint").textContent = cfg.scope === "everyone"
+    ? "Le bot répond à toute personne qui lui écrit en privé, et dans un groupe seulement quand quelqu'un dit le mot ci-dessus. Les limites de rythme (Réglages) restent actives."
+    : "Le bot ne répond que dans les conversations ajoutées ci-dessous.";
+}
+$("#scope").addEventListener("change", () => { cfg.scope = $("#scope").value; renderScope(); save("Enregistré"); });
+$("#grpKw").addEventListener("change", () => {
+  const k = $("#grpKw").value.split(",").map((x) => x.trim()).filter(Boolean);
+  cfg.everyone.groupKeywords = k.length ? k : ["bot"]; renderScope(); save("Enregistré");
+});
+$("#edClear").addEventListener("click", () => { cfg.tools.ecoledirecte.passwordClear = true; cfg.tools.ecoledirecte.enabled = false; save("Mot de passe effacé").then(renderSettings); });
+
+/* ---------- mémoire ---------- */
+async function loadMem() {
+  let rows = [];
+  try { rows = await api("/api/memory"); } catch (e) { toast(e.message, true); }
+  $("#memList").innerHTML = rows.length ? rows.map((p) => `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(p.name || "(sans nom)")}</b> <span class="hint">${esc(p.key)}${p.optOut ? " · refuse les notes" : ""}</span><button class="btn danger" data-forget="${esc(p.key)}">Effacer</button></div>${p.notes.length ? "<ul>" + p.notes.map((n) => "<li>" + esc(n.t) + "</li>").join("") + "</ul>" : ""}</div>`).join("") : '<p class="hint">Aucune note pour le moment.</p>';
+}
+$("#memList").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-forget]"); if (!b) return;
+  try { await api("/api/memory/" + encodeURIComponent(b.dataset.forget), "DELETE", {}); toast("Effacé"); loadMem(); } catch (er) { toast(er.message, true); }
+});
+$("#memClear").addEventListener("click", async () => {
+  if (!confirm("Effacer toutes les notes sur toutes les personnes ?")) return;
+  try { await api("/api/memory", "DELETE", {}); toast("Tout est effacé"); loadMem(); } catch (er) { toast(er.message, true); }
+});
+$("#pwSave").addEventListener("click", async () => {
+  try { await api("/api/password", "POST", { current: $("#pwCur").value, next: $("#pwNew").value }); $("#pwCur").value = ""; $("#pwNew").value = ""; toast("Mot de passe changé"); status = await api("/api/status"); renderSettings(); }
+  catch (e) { toast(e.message, true); }
+});
+$("#setSave").addEventListener("click", () => {
+  $$("[data-lim]").forEach((i) => (cfg.limits[i.dataset.lim] = Number(i.value)));
+  cfg.metaAI.source = $("#setSource").value; cfg.prefix = $("#setPrefix").value.trim(); cfg.timezone = $("#setTz").value.trim();
+  cfg.chromePath = $("#setChrome").value.trim(); cfg.panel.autoOpen = $("#setOpen").checked;
+  cfg.memory.enabled = $("#memOn").checked; cfg.memory.notice = $("#memNotice").checked; cfg.tools.search = $("#toolSearch").checked;
+  Object.assign(cfg.tools.ecoledirecte, { enabled: $("#edOn").checked, username: $("#edUser").value.trim(), studentId: $("#edKid").value.trim(), password: $("#edPass").value });
+  save("Réglages enregistrés").then(renderSettings);
+});
+
+/* ---------- journal ---------- */
+let logSince = 0;
+async function pollLogs() {
+  if (tab !== "logs") return;
+  try {
+    const rows = await api("/api/logs?since=" + logSince);
+    if (rows.length) {
+      const box = $("#logBox"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+      for (const r of rows) {
+        logSince = r.n;
+        const d = new Date(r.t), div = document.createElement("div");
+        div.className = r.level; div.textContent = d.toLocaleTimeString("fr-FR") + "  " + r.msg; box.appendChild(div);
+      }
+      while (box.children.length > 500) box.removeChild(box.firstChild);
+      if (atEnd) box.scrollTop = box.scrollHeight;
+    }
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------- demarrage ---------- */
+(async function init() {
+  try { cfg = await api("/api/config"); } catch (e) { document.body.innerHTML = "<p style='padding:30px'>Le bot ne répond pas : relancez start-bot-reply.bat.</p>"; return; }
+  await loadDocs();
+  renderHeader(); renderTargets(); renderInstr(); renderTestTargets(); renderSettings(); renderScope();
+  await pollStatus();
+  setInterval(pollStatus, 2500);
+  setInterval(pollLogs, 2000);
+})();
+</script>
+</body>
+</html>
