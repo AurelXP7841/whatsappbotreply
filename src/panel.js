@@ -147,6 +147,7 @@ function startPanel(ctx) {
     return {
       now: Date.now(),
       enabled: cfg.enabled,
+      version: require("../package.json").version,
       passwordMode: !!auth, defaultPassword: !!(auth && auth.isDefault()),
       sessions: ctx.getSessions().map((s) => ({
         name: s.name, label: s.label, state: s.state, qr: s.state === "qr" ? s.qrDataUrl : null, account: s.account, error: s.lastError, browser: s.browser || "",

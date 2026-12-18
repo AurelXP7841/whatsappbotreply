@@ -21,7 +21,7 @@ log.init(cfgMod.paths.logs);
 const cfg = cfgMod.load();
 
 console.log("==============================================");
-console.log("  bot-reply  -  WhatsApp Business + Meta AI");
+console.log("  bot-reply v" + require("../package.json").version + "  -  WhatsApp Business + Meta AI");
 console.log("==============================================");
 
 const browsers = findBrowsers(cfg.chromePath);

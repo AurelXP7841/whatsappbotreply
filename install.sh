@@ -2,7 +2,8 @@
 # bot-reply : installeur Ubuntu/Debian. Telecharge le programme depuis GitHub puis l'installe en service systemd.
 #   curl -fsSL https://raw.githubusercontent.com/AurelXP7841/whatsappbotreply/main/install.sh | sudo bash
 # Mot de passe du panneau par defaut : azerty123 (a changer dans le panneau). Relancer = mise a jour (donnees conservees).
-# Variables facultatives : BOT_PANEL_PASSWORD, BOT_PANEL_PORT, BOT_REPLY_REPO (defaut AurelXP7841/whatsappbotreply), BOT_REPLY_REF (defaut main), BOT_REPLY_SRC (dossier local des sources)
+# Mises a jour automatiques : un minuteur systemd verifie GitHub toutes les heures (desactiver : sudo bot-reply autoupdate off).
+# Variables facultatives : BOT_AUTOUPDATE=0 (pas de mise a jour auto), BOT_PANEL_PASSWORD, BOT_PANEL_PORT, BOT_REPLY_REPO (defaut AurelXP7841/whatsappbotreply), BOT_REPLY_REF (defaut main), BOT_REPLY_SRC (dossier local des sources)
 set -Eeuo pipefail
 
 APP=/opt/bot-reply
@@ -69,6 +70,8 @@ node -v; npm -v
 # --- programme ---
 CURRENT="telechargement du programme"
 step "Installation du programme dans $APP"
+UPDATER_WAS_OFF=0
+if [ -f /etc/systemd/system/bot-reply-update.timer ] && ! systemctl is-enabled bot-reply-update.timer >/dev/null 2>&1; then UPDATER_WAS_OFF=1; fi
 id -u $USR >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/bot-reply --shell /usr/sbin/nologin $USR
 systemctl stop bot-reply 2>/dev/null || true
 mkdir -p "$APP" "$DATA"
@@ -104,7 +107,8 @@ if [ "$ARCH" = amd64 ]; then
 fi
 export PLAYWRIGHT_BROWSERS_PATH="$APP/browsers"
 mkdir -p "$PLAYWRIGHT_BROWSERS_PATH"
-if (cd /tmp && npx --yes playwright@latest install --with-deps chromium); then OKB=1; else
+if ls "$PLAYWRIGHT_BROWSERS_PATH"/chromium-* >/dev/null 2>&1; then OKB=1; echo "Chromium deja installe."
+elif (cd /tmp && npx --yes playwright@latest install --with-deps chromium); then OKB=1; else
   [ "$OKB" = 1 ] && warn "Chromium (Playwright) non installe, Chrome suffira." || { c 1\;31 "Aucun navigateur n'a pu etre installe."; exit 1; }
 fi
 chmod -R a+rX "$APP/browsers" 2>/dev/null || true
@@ -119,6 +123,8 @@ BOT_PANEL_HOST=0.0.0.0
 BOT_REPLY_DATA=$DATA
 PLAYWRIGHT_BROWSERS_PATH=$APP/browsers
 NODE_ENV=production
+BOT_REPLY_REPO=$REPO
+BOT_REPLY_REF=$REF
 ENV
 umask 022
 chmod 600 "$ENVF"
@@ -151,8 +157,32 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+cat > /etc/systemd/system/bot-reply-update.service <<UNIT
+[Unit]
+Description=bot-reply : verification des mises a jour
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bot-reply autoupdate-run
+UNIT
+cat > /etc/systemd/system/bot-reply-update.timer <<UNIT
+[Unit]
+Description=bot-reply : mises a jour automatiques (toutes les heures)
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
+UNIT
 systemctl daemon-reload
 systemctl enable bot-reply >/dev/null 2>&1
+if [ "${BOT_AUTOUPDATE:-1}" = 0 ]; then systemctl disable --now bot-reply-update.timer >/dev/null 2>&1 || true
+elif [ "$UPDATER_WAS_OFF" = 1 ]; then echo "Mises a jour automatiques : laissees desactivees (choix precedent)."
+else systemctl enable --now bot-reply-update.timer >/dev/null 2>&1 && echo "Mises a jour automatiques : activees (verification toutes les heures)."; fi
 
 # --- pare-feu local ---
 CURRENT="pare-feu"
@@ -195,7 +225,8 @@ echo "  Si la page ne s'ouvre pas : le port $PORT est ferme chez l'hebergeur."
 echo "     -> ouvrez le port TCP $PORT dans son pare-feu (Oracle : VCN > Security List > Ingress rule ; AWS/GCP : Security group / regle de pare-feu)."
 echo "     -> OU, sans rien ouvrir (plus sur) :  ssh -L $PORT:127.0.0.1:$PORT utilisateur@$IP   puis http://127.0.0.1:$PORT"
 echo
-echo "  Commandes :  bot-reply status | logs | restart | stop | start | diag | password"
+echo "  Mises a jour automatiques : activees (toutes les heures). Etat : bot-reply version | historique : bot-reply updatelog | couper : sudo bot-reply autoupdate off"
+echo "  Commandes :  bot-reply status | logs | restart | stop | start | update | diag | password"
 echo "  En cas d'erreur : tapez  bot-reply diag  et copiez-collez le resultat."
 echo
 exit 0

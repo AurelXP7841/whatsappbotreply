@@ -78,7 +78,20 @@ Un mot de passe changé depuis le panneau est stocké **haché (scrypt)** dans `
 - Notifications (mail/Telegram) quand le QR doit être rescanné ou que Meta AI est indisponible.
 - Tests de bout en bout avec un vrai Chrome headless contre un faux WhatsApp Web.
 
+## Mises à jour automatiques (IMPORTANT avant de pousser)
+Chaque serveur installé a un minuteur systemd (`bot-reply-update.timer`, toutes les heures ±10 min) qui exécute `bot-reply autoupdate-run` (`deploy/bot-reply-cli.sh`) :
+1. lit `version` dans `package.json` de `main` sur GitHub et la compare (`sort -V`) à celle de `/opt/bot-reply/package.json` ;
+2. si plus récente : sauvegarde `/opt/bot-reply` (`/var/lib/bot-reply/backup-app.tgz`), télécharge et exécute `install.sh` ;
+3. si `install.sh` échoue (y compris le contrôle « le panneau répond en 90 s ») : **restauration automatique** de l'ancienne version, et la version fautive est mémorisée (`/var/lib/bot-reply/update-failed`) pour ne pas être réessayée en boucle.
+Journal : `/var/log/bot-reply-update.log` (`bot-reply updatelog`).
+
+**Conséquences pour toi :**
+- Pour qu'une modification arrive chez les utilisateurs, **incrémente `version` dans `package.json`** (et dans `package-lock.json`, 2 occurrences en tête) — sinon rien ne se met à jour. Semver : correctif `1.1.1`, nouveauté `1.2.0`.
+- **Tout ce qui est poussé sur `main` avec une version supérieure est installé en root chez tous les utilisateurs dans l'heure.** `npm test` doit être vert ; pas de changement qui casse `install.sh` ou le démarrage ; ne jamais supprimer/renommer `deploy/bot-reply-cli.sh` ni `install.sh`. Préférer pousser d'abord sur une autre branche et tester (`BOT_REPLY_REF=ma-branche`).
+- Ne casse pas la compatibilité des fichiers `data/` : une version doit relire les données écrites par la précédente (migration dans `config.js`/`memory.js` si le format change).
+- Le compte GitHub propriétaire = contrôle de tous les serveurs : activer la double authentification.
+
 ## Déploiement / publication
-- Dépôt public : `AurelXP7841/whatsappbotreply`, branche **`main`**. `install.sh` télécharge `https://github.com/AurelXP7841/whatsappbotreply/archive/refs/heads/main.tar.gz` : **toute modification poussée sur `main` est installée par `bot-reply update`** — ne pousse donc rien de cassé (tests verts).
+- Dépôt public : `AurelXP7841/whatsappbotreply`, branche **`main`**. `install.sh` télécharge `https://github.com/AurelXP7841/whatsappbotreply/archive/refs/heads/main.tar.gz` : **toute modification poussée sur `main` est installée par `bot-reply update` et, si `version` augmente, automatiquement par tous les serveurs** — ne pousse donc rien de cassé (tests verts).
 - Ne jamais committer : `data/`, `node_modules/`, mots de passe, sessions (`.gitignore` les exclut).
 - Dans un fork, définir `BOT_REPLY_REPO=utilisateur/depot` (et `BOT_REPLY_REF`) pour l'installeur.
