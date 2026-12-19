@@ -132,7 +132,11 @@ if [ ! -f "$DATA/config.json" ]; then
   TZN=$(timedatectl show -p Timezone --value 2>/dev/null || echo Europe/Paris)
   echo "Fuseau horaire du serveur : $TZN (change avec : sudo timedatectl set-timezone Europe/Paris)"
 fi
+# pont panneau -> root (Reglages > Serveur et mises a jour) : le panneau depose une demande dans ctl-in, un service root l'execute (liste blanche)
+mkdir -p /var/lib/bot-reply/ctl-in /var/lib/bot-reply-ctl
 chown -R $USR:$USR /var/lib/bot-reply
+chmod 700 /var/lib/bot-reply/ctl-in
+chown root:root /var/lib/bot-reply-ctl; chmod 755 /var/lib/bot-reply-ctl
 chown -R root:root "$APP"; chmod -R a+rX "$APP"
 
 cat > /etc/systemd/system/bot-reply.service <<UNIT
@@ -178,8 +182,29 @@ RandomizedDelaySec=10min
 [Install]
 WantedBy=timers.target
 UNIT
+cat > /etc/systemd/system/bot-reply-ctl.service <<UNIT
+[Unit]
+Description=bot-reply : execute les demandes du panneau (mise a jour, arret...)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bot-reply ctl-run
+TimeoutStartSec=2h
+UNIT
+cat > /etc/systemd/system/bot-reply-ctl.path <<UNIT
+[Unit]
+Description=bot-reply : surveille les demandes du panneau
+
+[Path]
+DirectoryNotEmpty=/var/lib/bot-reply/ctl-in
+Unit=bot-reply-ctl.service
+
+[Install]
+WantedBy=multi-user.target
+UNIT
 systemctl daemon-reload
 systemctl enable bot-reply >/dev/null 2>&1
+if systemctl enable --now bot-reply-ctl.path >/dev/null 2>&1; then touch /var/lib/bot-reply-ctl/ready; else warn "pont panneau->serveur non active (les boutons de mise a jour du panneau ne marcheront pas ; commandes SSH inchangees)."; fi
 if [ "${BOT_AUTOUPDATE:-1}" = 0 ]; then systemctl disable --now bot-reply-update.timer >/dev/null 2>&1 || true
 elif [ "$UPDATER_WAS_OFF" = 1 ]; then echo "Mises a jour automatiques : laissees desactivees (choix precedent)."
 else systemctl enable --now bot-reply-update.timer >/dev/null 2>&1 && echo "Mises a jour automatiques : activees (verification toutes les heures)."; fi

@@ -81,6 +81,9 @@ function startPanel(ctx) {
   if (!auth && bindHost !== "127.0.0.1") throw new Error("Panneau accessible a distance sans mot de passe : refuse (definissez BOT_PANEL_PASSWORD).");
   ctx.auth = auth;
   let chatsCache = { at: 0, list: [] };
+  const system = ctx.system || require("./system").create(Object.assign({
+    cfgMod, log, getSessions: ctx.getSessions, getBrain: ctx.getBrain, restart: ctx.restart, findBrowsers: ctx.findBrowsers,
+  }, ctx.systemOpts));
 
   const sendJson = (res, status, obj) => {
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -181,6 +184,19 @@ function startPanel(ctx) {
       log.info("[panneau] mot de passe modifie depuis " + ip);
       res.writeHead(200, { "Content-Type": "application/json", "Set-Cookie": "br_sess=" + ctx.auth.token() + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000" });
       return res.end("{}");
+    }
+
+    // Maintenance (Reglages > Serveur et mises a jour) : equivalent des commandes "bot-reply ..."
+    if (p.startsWith("/api/system")) {
+      if (m === "GET" && p === "/api/system") return sendJson(res, 200, await system.info());
+      if (m === "GET" && p === "/api/system/latest") return sendJson(res, 200, await system.latest());
+      if (m === "GET" && p === "/api/system/updatelog") return sendJson(res, 200, { text: system.updateLog() });
+      if (m === "GET" && p === "/api/system/diag") return sendJson(res, 200, { text: await system.diag() });
+      if (m === "POST" && p === "/api/system/action") {
+        const body = await readBody(req, 2000);
+        return sendJson(res, 200, await system.act(String(body.action || "")));
+      }
+      return fail(res, 404, "Route inconnue");
     }
     if (m === "GET" && p === "/api/status") return sendJson(res, 200, status());
     if (m === "GET" && p === "/api/config") return sendJson(res, 200, redact(cfgMod.get()));

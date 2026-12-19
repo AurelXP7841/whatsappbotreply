@@ -48,6 +48,14 @@ UTILISATION (tout se fait dans le panneau)
 - Tester : simule un message et montre la reponse, SANS rien envoyer sur WhatsApp.
 - Interrupteur "Reponses automatiques" (en haut) : coupe tout d'un clic.
 
+REGLAGES : MOT DE PASSE ET SERVEUR (version serveur Ubuntu)
+- Onglet Reglages, tout en haut : "Mot de passe du panneau" (a changer des l'installation ;
+  un bandeau rouge reste affiche tant que le mot de passe par defaut est actif).
+- Carte "Serveur et mises a jour" : version installee et disponible sur GitHub, Mettre a jour
+  maintenant, Reinstaller, Redemarrer, Arreter, mises a jour automatiques (activer/couper),
+  historique des mises a jour et rapport de diagnostic a copier-coller en cas de probleme.
+  C'est l'equivalent des commandes "bot-reply ..." du serveur, sans passer par SSH.
+
 NOUVEAU : REPONDRE A TOUT LE MONDE, MEMOIRE, OUTILS
 Par defaut (panneau > Conversations > "Qui recoit des reponses ?") :
 - MESSAGES PRIVES : le bot repond a toute personne qui ecrit a la ligne, gentiment (ton "normal",

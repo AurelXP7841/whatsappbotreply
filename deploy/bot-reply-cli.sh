@@ -30,8 +30,9 @@ case "${1:-help}" in
     need_root autoupdate-run
     exec >>"$UPLOG" 2>&1
     L=$(localver); R=$(remotever) || { echo "$(stamp) verification impossible (reseau ?)"; exit 0; }
-    if ! newer "$R" "$L"; then echo "$(stamp) a jour (v$L)"; exit 0; fi
-    if [ "$(cat "$FAILED" 2>/dev/null)" = "$R" ]; then echo "$(stamp) v$R deja essayee et echouee : on attend une version plus recente"; exit 0; fi
+    FORCE=${BOT_REPLY_FORCE:-0}   # 1 = reinstalle meme sans version plus recente (bouton du panneau), avec le meme retour arriere automatique
+    if [ "$FORCE" != 1 ] && ! newer "$R" "$L"; then echo "$(stamp) a jour (v$L)"; exit 0; fi
+    if [ "$FORCE" != 1 ] && [ "$(cat "$FAILED" 2>/dev/null)" = "$R" ]; then echo "$(stamp) v$R deja essayee et echouee : on attend une version plus recente"; exit 0; fi
     echo "$(stamp) nouvelle version : v$L -> v$R"
     mkdir -p "$(dirname "$BACKUP")"
     tar -C "$(dirname "$APP")" -czf "$BACKUP" --exclude="$(basename "$APP")/browsers" "$(basename "$APP")" || { echo "$(stamp) sauvegarde impossible : mise a jour annulee"; exit 1; }
@@ -47,6 +48,39 @@ case "${1:-help}" in
       exit 1
     fi
     rm -f "$T" ;;
+  ctl-run)   # appele par bot-reply-ctl.path (root) : execute les demandes deposees par le panneau. LISTE BLANCHE stricte, aucun argument ne vient du panneau.
+    need_root ctl-run
+    CIN=${BOT_REPLY_CTL_IN:-/var/lib/bot-reply/ctl-in}; COUT=${BOT_REPLY_CTL_OUT:-/var/lib/bot-reply-ctl}
+    mkdir -p "$COUT"; touch "$UPLOG"; chmod 644 "$UPLOG"
+    result() { printf '{"action":"%s","state":"%s","at":%s000,"message":"%s"}\n' "$1" "$2" "$(date +%s)" "$3" > "$COUT/.last.tmp" && chmod 644 "$COUT/.last.tmp" && mv -f "$COUT/.last.tmp" "$COUT/last.json"; }
+    while IFS= read -r -d '' f; do
+      # tout ce qui n'est pas un simple fichier (lien, tube, dossier) est supprime sans etre lu
+      if [ ! -f "$f" ] || [ -L "$f" ]; then rm -rf --one-file-system -- "$f"; continue; fi
+      A=$(timeout 2 head -c 40 -- "$f" 2>/dev/null | tr -dc 'a-z-'); rm -f -- "$f"
+      case "$A" in
+        update|force-update)
+          B=$(localver)
+          result "$A" running "Mise à jour en cours (3 à 6 minutes) : le panneau va se couper puis revenir."
+          if [ "$A" = force-update ]; then BOT_REPLY_FORCE=1 bash "$0" autoupdate-run; else bash "$0" autoupdate-run; fi
+          RC=$?; N=$(localver)
+          if [ "$RC" != 0 ]; then result "$A" error "La mise à jour a échoué : l'ancienne version (v$N) a été restaurée. Voir l'historique."
+          elif [ "$A" = force-update ]; then result "$A" done "Réinstallation terminée (v$N)."
+          elif [ "$B" != "$N" ]; then result "$A" done "Mise à jour terminée : v$B vers v$N."
+          else
+            FV=$(cat "$FAILED" 2>/dev/null | tr -dc '0-9A-Za-z.+-')
+            if [ -n "$FV" ] && newer "$FV" "$N"; then result "$A" error "La version v$FV a déjà échoué ici et n'est plus retentée. Publiez une version plus récente, ou utilisez « Réinstaller »."
+            else result "$A" done "Déjà à jour (v$N)."; fi
+          fi ;;
+        autoupdate-on)
+          if systemctl enable --now bot-reply-update.timer >/dev/null 2>&1; then result "$A" done "Mises à jour automatiques activées."; else result "$A" error "Impossible d'activer le minuteur de mise à jour."; fi ;;
+        autoupdate-off)
+          if systemctl disable --now bot-reply-update.timer >/dev/null 2>&1; then result "$A" done "Mises à jour automatiques désactivées."; else result "$A" error "Impossible de désactiver le minuteur de mise à jour."; fi ;;
+        stop)
+          result "$A" done "Bot arrêté. Pour le relancer : sudo bot-reply start (SSH)."
+          systemctl stop bot-reply ;;
+        *) result "${A:-vide}" error "Demande inconnue ignorée." ;;
+      esac
+    done < <(find "$CIN" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | sort -z) ;;
   autoupdate)
     need_root autoupdate
     case "${2:-}" in

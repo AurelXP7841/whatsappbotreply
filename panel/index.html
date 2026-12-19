@@ -41,7 +41,7 @@ h3{font-size:15px;margin:0 0 8px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 label.f{display:block;font-weight:600;font-size:13px;margin:12px 0 4px}
 .hint{color:var(--muted);font-size:13px;margin:2px 0 0}
-input[type=text],input[type=number],select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+input[type=text],input[type=number],input[type=password],select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 textarea{resize:vertical;min-height:90px;line-height:1.45}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
 button.btn{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:8px;cursor:pointer}
@@ -86,6 +86,12 @@ ol.steps{margin:6px 0 0 18px;padding:0} ol.steps li{margin:4px 0}
 #toast.err{background:var(--bad);color:#fff}
 .empty{color:var(--muted);padding:18px;text-align:center}
 .small{font-size:13px;color:var(--muted)}
+.banner{background:color-mix(in srgb,var(--bad) 14%,var(--card));border-bottom:1px solid var(--bad);color:var(--ink);padding:10px 16px;text-align:center;font-size:14px}
+.banner button{margin-left:10px}
+.notice{border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:14px}
+.notice.bad{border-color:var(--bad);color:var(--bad)} .notice.ok{border-color:var(--ok);color:var(--ok)} .notice.warn{border-color:var(--warn);color:var(--warn)}
+.sysbtns{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+textarea.mono{font:12px/1.5 ui-monospace,Consolas,monospace;min-height:200px}
 @media (max-width:560px){ img.qr{width:100%;height:auto} }
 </style>
 </head>
@@ -100,6 +106,7 @@ ol.steps{margin:6px 0 0 18px;padding:0} ol.steps li{margin:4px 0}
       <span class="switch"><input type="checkbox" id="master"><span></span></span>
     </label>
   </div>
+  <div id="pwBanner" class="banner" style="display:none"><b>Le mot de passe par défaut est encore actif :</b> n'importe qui connaissant l'adresse du panneau peut entrer.<button class="btn primary" id="pwBannerGo">Le changer maintenant</button></div>
   <nav id="tabs">
     <button data-t="home" class="on">Accueil</button>
     <button data-t="chats">Conversations</button>
@@ -235,7 +242,40 @@ ol.steps{margin:6px 0 0 18px;padding:0} ol.steps li{margin:4px 0}
 <!-- REGLAGES -->
 <section id="s-set">
   <h2>Réglages</h2>
-  <p class="lead">Les valeurs par défaut conviennent dans la plupart des cas. Un rythme « humain » et des limites protègent le numéro.</p>
+  <p class="lead">Sécurité, serveur et mises à jour en premier ; viennent ensuite le rythme, la mémoire, EcoleDirecte et le général. Les boutons des deux premières cartes agissent tout de suite ; « Enregistrer les réglages » (en bas) concerne le reste.</p>
+
+  <div class="card" id="pwCard">
+    <h3>🔒 Mot de passe du panneau</h3>
+    <p class="hint" id="pwLoad">Chargement…</p>
+    <div id="pwWarn" class="notice bad" style="display:none"><b>Vous utilisez encore le mot de passe par défaut : changez-le maintenant.</b></div>
+    <div id="pwLocal" style="display:none"><p class="hint">Ce panneau n'est accessible que depuis cet ordinateur (127.0.0.1) et n'a donc pas de mot de passe. Le mot de passe n'existe que sur un serveur installé avec <code>install.sh</code>.</p></div>
+    <div id="pwForm" style="display:none">
+      <label class="f" style="margin-top:0">Mot de passe actuel</label><input type="password" id="pwCur" autocomplete="current-password">
+      <div class="cols">
+        <div><label class="f">Nouveau mot de passe (8 caractères minimum)</label><input type="password" id="pwNew" autocomplete="new-password"></div>
+        <div><label class="f">Confirmer le nouveau mot de passe</label><input type="password" id="pwNew2" autocomplete="new-password"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="pwSave">Changer le mot de passe</button><button class="btn" id="pwLogout">Se déconnecter</button></div>
+      <p class="hint">Le mot de passe est stocké haché sur le serveur. Après un changement, les autres appareils connectés sont déconnectés. Perdu ? En SSH : <code>sudo bot-reply password 'nouveau'</code>.</p>
+    </div>
+  </div>
+
+  <div class="card" id="sysCard">
+    <h3>🖥️ Serveur et mises à jour</h3>
+    <p class="hint" style="margin-top:0">Ce sont les commandes <code>bot-reply …</code> du serveur, sans passer par SSH.</p>
+    <div id="sysBox"><p class="hint">Chargement…</p></div>
+    <div id="sysMsg" class="notice" style="display:none"></div>
+    <div class="sysbtns">
+      <button class="btn" id="sysLogBtn">Historique des mises à jour</button>
+      <button class="btn" id="sysDiagBtn">Rapport de diagnostic</button>
+      <button class="btn" id="sysJournal">Journal en direct →</button>
+    </div>
+    <div id="sysOut" style="display:none;margin-top:10px">
+      <textarea id="sysOutText" class="mono" rows="14" readonly></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" id="sysCopy">Copier</button><button class="btn" id="sysOutClose">Fermer</button><span class="small" id="sysOutHint"></span></div>
+    </div>
+  </div>
+
   <div class="card" id="setLimits"></div>
   <div class="card">
     <h3>Mémoire et outils</h3>
@@ -269,13 +309,6 @@ ol.steps{margin:6px 0 0 18px;padding:0} ol.steps li{margin:4px 0}
       <div><label class="f" style="margin-top:0">Fuseau horaire</label><input type="text" id="setTz"></div>
       <div><label class="f" style="margin-top:0">Chemin de Chrome (si introuvable)</label><input type="text" id="setChrome" placeholder="C:\Program Files\Google\Chrome\Application\chrome.exe"></div>
     </div>
-    <div class="card" id="pwCard" style="margin-top:16px;display:none">
-      <h3 style="margin-top:0">Mot de passe du panneau</h3>
-      <div id="pwWarn" style="display:none;color:#ff7b72;margin-bottom:8px"><b>Vous utilisez encore le mot de passe par défaut : changez-le maintenant.</b></div>
-      <label class="f" style="margin-top:0">Mot de passe actuel</label><input type="password" id="pwCur" autocomplete="current-password">
-      <label class="f">Nouveau mot de passe (8 caractères minimum)</label><input type="password" id="pwNew" autocomplete="new-password">
-      <button class="btn" id="pwSave" style="margin-top:10px">Changer le mot de passe</button>
-    </div>
     <label class="row" style="margin-top:12px"><input type="checkbox" id="setOpen"> Ouvrir ce panneau automatiquement au démarrage</label>
     <p class="hint">Port du panneau : <b id="setPort"></b> (modifiable dans data/config.json, local à ce PC).</p>
   </div>
@@ -308,7 +341,8 @@ async function api(path, method = "GET", body) {
   const opt = { method };
   if (method !== "GET") { opt.headers = { "Content-Type": "application/json" }; opt.body = JSON.stringify(body === undefined ? {} : body); }
   const r = await fetch(path, opt);
-  if (r.status === 401) { location.reload(); throw new Error("Connexion requise"); }
+  // 401 = session expiree -> page de connexion. Sauf pour le changement de mot de passe : la 401 y veut dire "mot de passe actuel incorrect".
+  if (r.status === 401 && path !== "/api/password") { location.reload(); throw new Error("Connexion requise"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Erreur " + r.status);
   return j;
@@ -336,6 +370,7 @@ $("#tabs").addEventListener("click", (e) => {
   if (tab === "chats") loadChats(false);
   if (tab === "docs") loadDocs();
   if (tab === "mem") loadMem();
+  if (tab === "set") { renderPw(); loadSys(); }
   if (tab === "logs") pollLogs();
 });
 
@@ -375,7 +410,7 @@ function renderHome() {
 }
 
 async function pollStatus() {
-  try { status = await api("/api/status"); if (status.defaultPassword && !window.__pwNag) { window.__pwNag = 1; toast("Changez le mot de passe par défaut : Réglages > Mot de passe du panneau", true); } renderHeader(); if (tab === "home") renderHome(); } catch (e) { /* serveur arrete */ }
+  try { status = await api("/api/status"); if (status.defaultPassword && !window.__pwNag) { window.__pwNag = 1; toast("Changez le mot de passe par défaut : Réglages > Mot de passe du panneau", true); } renderHeader(); renderPw(); if (tab === "home") renderHome(); } catch (e) { /* serveur arrete */ }
 }
 
 /* ---------- conversations ---------- */
@@ -553,7 +588,7 @@ function renderSettings() {
   $("#setLimits").innerHTML = '<h3>Rythme et limites</h3><div class="cols">' + LIM.map(([k, l, h]) =>
     `<div><label class="f" style="margin-top:0">${l}</label><input type="number" data-lim="${k}" value="${cfg.limits[k]}">${h ? `<p class="hint">${h}</p>` : ""}</div>`).join("") + "</div>";
   $("#setSource").value = cfg.metaAI.source; $("#setPrefix").value = cfg.prefix; $("#setTz").value = cfg.timezone;
-  $("#pwCard").style.display = status && status.passwordMode ? "" : "none"; $("#pwWarn").style.display = status && status.defaultPassword ? "" : "none";
+  renderPw();
   $("#setChrome").value = cfg.chromePath; $("#setOpen").checked = cfg.panel.autoOpen; $("#setPort").textContent = cfg.panel.port;
   $("#memOn").checked = cfg.memory.enabled; $("#memNotice").checked = cfg.memory.notice; $("#memObserve").checked = cfg.memory.observeGroups; $("#toolSearch").checked = cfg.tools.search;
   const ed = cfg.tools.ecoledirecte;
@@ -627,10 +662,133 @@ $("#memClear").addEventListener("click", async () => {
   if (!confirm("Effacer toutes les notes sur toutes les personnes ?")) return;
   try { await api("/api/memory", "DELETE", {}); toast("Tout est effacé"); loadMem(); } catch (er) { toast(er.message, true); }
 });
+/* ---------- mot de passe du panneau ---------- */
+// Idempotent (appele toutes les 2,5 s par pollStatus) : ne touche qu'a l'affichage, jamais aux champs saisis.
+function renderPw() {
+  const known = !!status, pwMode = known && status.passwordMode;
+  $("#pwLoad").style.display = known ? "none" : "";
+  $("#pwForm").style.display = pwMode ? "" : "none";
+  $("#pwLocal").style.display = known && !pwMode ? "" : "none";
+  $("#pwWarn").style.display = known && status.defaultPassword ? "" : "none";
+  $("#pwBanner").style.display = known && status.defaultPassword ? "" : "none";
+}
+$("#pwBannerGo").addEventListener("click", () => { $('#tabs [data-t="set"]').click(); $("#pwCard").scrollIntoView({ behavior: "smooth" }); setTimeout(() => $("#pwCur").focus(), 400); });
+$("#pwLogout").addEventListener("click", () => { location.href = "/logout"; });
 $("#pwSave").addEventListener("click", async () => {
-  try { await api("/api/password", "POST", { current: $("#pwCur").value, next: $("#pwNew").value }); $("#pwCur").value = ""; $("#pwNew").value = ""; toast("Mot de passe changé"); status = await api("/api/status"); renderSettings(); }
-  catch (e) { toast(e.message, true); }
+  if ($("#pwNew").value !== $("#pwNew2").value) { toast("Les deux nouveaux mots de passe ne sont pas identiques.", true); return; }
+  const btn = $("#pwSave"); btn.disabled = true;
+  try {
+    await api("/api/password", "POST", { current: $("#pwCur").value, next: $("#pwNew").value });
+    $("#pwCur").value = ""; $("#pwNew").value = ""; $("#pwNew2").value = "";
+    toast("Mot de passe changé"); status = await api("/api/status"); renderPw(); renderHeader();
+  } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
 });
+
+/* ---------- serveur et mises a jour (equivalent des commandes "bot-reply ...") ---------- */
+let sys = null, sysLatest = null, sysLatestErr = "", sysChecked = false, sysWait = null, sysWatching = false;
+const dur = (s) => { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + " j " : "") + (h || d ? h + " h " : "") + m + " min"; };
+function setSysMsg(txt, cls) { const el = $("#sysMsg"); el.style.display = txt ? "" : "none"; el.className = "notice" + (cls ? " " + cls : ""); el.textContent = txt || ""; }
+async function loadSys() {
+  try { sys = await api("/api/system"); } catch (e) { sys = null; }
+  renderSys();
+  if (sys && !sysChecked) { sysChecked = true; sysCheck(true); }
+}
+async function sysCheck(quiet) {
+  sysLatest = null; sysLatestErr = ""; renderSys(true);
+  try { sysLatest = await api("/api/system/latest"); } catch (e) { sysLatestErr = e.message; if (!quiet) toast(e.message, true); }
+  renderSys();
+}
+function renderSys(checking) {
+  const box = $("#sysBox");
+  if (!sys) { box.innerHTML = '<p class="hint">Indisponible pour le moment.</p>'; return; }
+  const busy = !!sysWait || (sys.last && sys.last.state === "running");
+  const helper = sys.helper, dis = (ok) => (ok && !busy ? "" : "disabled");
+  let latest;
+  if (checking) latest = "vérification…";
+  else if (sysLatest) latest = "v" + esc(sysLatest.latest) + " " + (sysLatest.newer ? pill("nouvelle version disponible", "warn") : pill("à jour", "ok"));
+  else latest = sysLatestErr ? `<span style="color:var(--bad)">${esc(sysLatestErr)}</span>` : "—";
+  const au = sys.autoupdate === null ? "inconnu" : sys.autoupdate ? pill("Activées (vérification toutes les heures)", "ok") : pill("Désactivées", "warn");
+  let h = `<dl class="kv">
+    <dt>Version installée</dt><dd><b>v${esc(sys.version)}</b> · Node ${esc(sys.node)}</dd>
+    <dt>Version sur GitHub</dt><dd>${latest} <button class="btn" data-sys="check" style="padding:2px 10px;margin-left:6px">Vérifier</button><div class="small">Dépôt : ${esc(sys.repo)} (branche ${esc(sys.ref)})</div></dd>
+    <dt>Adresse du panneau</dt><dd>${esc(location.origin)}</dd>
+    <dt>En marche depuis</dt><dd>${esc(dur(sys.uptime))}</dd>
+    <dt>Mémoire</dt><dd>bot : ${sys.memory.rssMb} Mo · machine : ${sys.memory.freeMb} Mo libres sur ${sys.memory.totalMb} Mo</dd>
+    ${sys.platform === "linux" ? `<dt>Mises à jour automatiques</dt><dd>${au} ${sys.autoupdate === null ? "" : `<button class="btn" data-sys="${sys.autoupdate ? "autoupdate-off" : "autoupdate-on"}" ${dis(helper)} style="padding:2px 10px;margin-left:6px">${sys.autoupdate ? "Désactiver" : "Activer"}</button>`}</dd>` : ""}
+  </dl>
+  <div class="sysbtns">
+    <button class="btn primary" data-sys="update" ${dis(helper)}>⬇ Mettre à jour maintenant</button>
+    <button class="btn" data-sys="force-update" ${dis(helper)}>Réinstaller (même version)</button>
+    <button class="btn" data-sys="restart" ${dis(sys.supervised)}>↻ Redémarrer le bot</button>
+    <button class="btn danger" data-sys="stop" ${dis(helper)}>■ Arrêter le bot</button>
+  </div>
+  <p class="hint"><b>Mettre à jour</b> : installe la dernière version de GitHub si elle est plus récente que celle-ci (retour automatique à l'ancienne version si ça échoue ; 3 à 6 minutes, le panneau se coupe puis revient). <b>Réinstaller</b> : pareil même si le numéro de version n'a pas changé (utile si vous avez poussé des fichiers sans augmenter <code>version</code> dans package.json). <b>Redémarrer</b> : relance le programme (quelques secondes). Rien d'autre n'est perdu : réglages, sessions WhatsApp, documents et mot de passe sont conservés.</p>`;
+  if (!helper) h += `<div class="notice warn">${sys.platform === "linux"
+    ? "Les boutons de mise à jour, d'arrêt et des mises à jour automatiques ne sont pas encore actifs sur ce serveur. <b>Une seule fois</b>, en SSH : <code>sudo bot-reply update</code>. Ensuite tout se fait d'ici."
+    : "Mise à jour, arrêt et mises à jour automatiques : réservés au serveur Ubuntu installé avec install.sh. Sous Windows, remplacez les fichiers puis relancez start-bot-reply.bat."}</div>`;
+  if (!sys.supervised) h += `<div class="notice">Le bot n'a pas été lancé par le service (ou par start-bot-reply.bat) : le bouton « Redémarrer » est désactivé.</div>`;
+  const l = sys.last;
+  if (l && !sysWait && $("#sysMsg").style.display === "none") h += `<p class="hint">Dernière opération (${esc(fdate(l.at))}) : <b style="color:var(--${l.state === "error" ? "bad" : l.state === "done" ? "ok" : "warn"})">${esc(l.message)}</b></p>`;
+  box.innerHTML = h;
+}
+const SYS_CONFIRM = {
+  update: "Mettre à jour maintenant ?\n\nSi une version plus récente existe sur GitHub, elle sera installée (3 à 6 minutes). Le panneau se coupera puis reviendra.",
+  "force-update": "Réinstaller la version de GitHub même si elle porte le même numéro ?\n\n3 à 6 minutes ; le panneau se coupera puis reviendra. Retour automatique à l'ancienne version en cas d'échec.",
+  restart: "Redémarrer le bot ?\n\nLes réponses automatiques s'interrompent quelques secondes.",
+  stop: "ARRÊTER le bot ?\n\nLe panneau ne sera plus accessible et plus aucune réponse ne sera envoyée. Pour le relancer, il faudra se connecter en SSH et taper :\nsudo bot-reply start\n\n(Pour simplement mettre les réponses en pause, utilisez plutôt l'interrupteur « Réponses automatiques » en haut.)",
+};
+async function sysAct(action) {
+  if (SYS_CONFIRM[action] && !confirm(SYS_CONFIRM[action])) return;
+  try {
+    const r = await api("/api/system/action", "POST", { action });
+    toast(r.message || "Demande envoyée");
+    sysWait = { action, since: sys ? sys.now : Date.now(), uptime: sys ? sys.uptime : 1e9, version: sys ? sys.version : "" };
+    if (action === "stop") { setSysMsg("Arrêt demandé. Pour relancer le bot : sudo bot-reply start (en SSH).", "warn"); sysWait = null; return; }
+    setSysMsg(action === "restart" ? "Redémarrage en cours…" : "Demande envoyée au serveur, en attente…", "warn");
+    renderSys(); watchSys();
+  } catch (e) { toast(e.message, true); }
+}
+// Suit l'operation : pendant une mise a jour le panneau est injoignable quelques minutes, c'est normal.
+async function watchSys() {
+  if (sysWatching) return; sysWatching = true;
+  const w = sysWait; let down = false;
+  try {
+    for (let i = 0; i < 300 && sysWait === w; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      let s; try { s = await api("/api/system"); } catch (e) { down = true; setSysMsg("Le panneau redémarre… patientez, cela peut prendre quelques minutes (la page se reconnecte toute seule).", "warn"); continue; }
+      sys = s; const l = s.last, fresh = l && l.at >= w.since - 1000;
+      if (w.action === "restart") {
+        if (down || s.uptime < w.uptime) { sysWait = null; setSysMsg("Bot redémarré ✔", "ok"); break; }
+        continue;
+      }
+      if (fresh && l.state === "running") setSysMsg(l.message, "warn");
+      else if (fresh && l.state === "done") {
+        sysWait = null; setSysMsg(l.message, "ok");
+        if (s.version !== w.version) { setSysMsg(l.message + " Rechargement de la page…", "ok"); setTimeout(() => location.reload(), 2500); }
+        break;
+      } else if (fresh && l.state === "error") { sysWait = null; setSysMsg(l.message, "bad"); break; }
+      renderSys();
+    }
+  } finally { sysWatching = false; if (sysWait === w) sysWait = null; renderSys(); if (sys) { sysLatest = null; sysCheck(true); } }
+}
+$("#sysBox").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-sys]"); if (!b || b.disabled) return;
+  if (b.dataset.sys === "check") sysCheck(false); else sysAct(b.dataset.sys);
+});
+function showOut(text, hint) { $("#sysOutText").value = text; $("#sysOutHint").textContent = hint || ""; $("#sysOut").style.display = ""; $("#sysOut").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+$("#sysLogBtn").addEventListener("click", async () => { try { showOut((await api("/api/system/updatelog")).text, "40 dernières lignes de /var/log/bot-reply-update.log"); } catch (e) { toast(e.message, true); } });
+$("#sysDiagBtn").addEventListener("click", async () => {
+  const b = $("#sysDiagBtn"); b.disabled = true;
+  try { showOut((await api("/api/system/diag")).text, "Ne contient ni mot de passe ni jeton : vous pouvez tout copier-coller."); } catch (e) { toast(e.message, true); } finally { b.disabled = false; }
+});
+$("#sysOutClose").addEventListener("click", () => { $("#sysOut").style.display = "none"; });
+$("#sysJournal").addEventListener("click", () => $('#tabs [data-t="logs"]').click());
+$("#sysCopy").addEventListener("click", async () => {
+  const t = $("#sysOutText"); t.focus(); t.select();
+  try { if (window.isSecureContext && navigator.clipboard) await navigator.clipboard.writeText(t.value); else if (!document.execCommand("copy")) throw new Error("copie refusée"); toast("Copié"); }
+  catch (e) { toast("Sélectionnez le texte et copiez-le avec Ctrl+C.", true); }
+});
+
 $("#setSave").addEventListener("click", () => {
   $$("[data-lim]").forEach((i) => (cfg.limits[i.dataset.lim] = Number(i.value)));
   cfg.metaAI.source = $("#setSource").value; cfg.prefix = $("#setPrefix").value.trim(); cfg.timezone = $("#setTz").value.trim();

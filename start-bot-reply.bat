@@ -49,9 +49,14 @@ echo (Le panneau de controle s'ouvre dans votre navigateur. GARDEZ CETTE FENETRE
 echo.
 
 :run
+set BOT_REPLY_SUPERVISED=1
 node src\index.js
 set CODE=%errorlevel%
 if "%CODE%"=="0" goto fin
+if "%CODE%"=="3" (
+  echo Redemarrage demande depuis le panneau...
+  goto run
+)
 if "%CODE%"=="99" goto fatal
 echo.
 echo bot-reply s'est arrete (code %CODE%). Redemarrage dans 10 secondes... Fermez cette fenetre pour arreter.

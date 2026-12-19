@@ -100,6 +100,8 @@ const panel = startPanel({
   getBrain: () => brain,
   getBizClient: () => biz.client,
   getBizSession: () => biz,
+  findBrowsers,
+  restart: () => shutdown(3),    // code 3 : systemd (Restart=always) et start-bot-reply.bat relancent tout seuls
 });
 
 panel.on("listening", (port) => {
@@ -120,12 +122,13 @@ panel.on("port-busy", (port) => {
 });
 
 let closing = false;
-async function shutdown() {
+async function shutdown(code) {
   if (closing) return;
   closing = true;
   log.info("Arret en cours...");
+  setTimeout(() => process.exit(typeof code === "number" ? code : 0), 15000).unref();   // filet : une session bloquee ne doit pas empecher l'arret
   await Promise.all(sessions.map((s) => s.stop()));
-  process.exit(0);
+  process.exit(typeof code === "number" ? code : 0);
 }
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+process.on("SIGINT", () => shutdown(0));
+process.on("SIGTERM", () => shutdown(0));

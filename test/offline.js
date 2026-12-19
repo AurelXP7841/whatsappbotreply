@@ -741,6 +741,127 @@ function rig(cfgOver, extra = {}) {
     panel.server.close();
   });
 
+  console.log("Maintenance (Reglages > Serveur et mises a jour)");
+  const SYS = require("../src/system");
+  const mkSys = (extra = {}) => {
+    const d = fs.mkdtempSync(path.join(TMP, "sys-"));
+    const env = Object.assign({ BOT_REPLY_CTL_IN: path.join(d, "in"), BOT_REPLY_CTL_OUT: path.join(d, "out"), BOT_REPLY_UPLOG: path.join(d, "up.log") }, extra.env || {});
+    fs.mkdirSync(env.BOT_REPLY_CTL_OUT, { recursive: true });
+    return { d, env, s: SYS.create(Object.assign({ cfgMod, log, env, exec: (f, a, o, cb) => cb(null, "enabled\n") }, extra, { env })) };
+  };
+  const enableHelper = (x) => { fs.mkdirSync(x.env.BOT_REPLY_CTL_IN, { recursive: true }); fs.writeFileSync(path.join(x.env.BOT_REPLY_CTL_OUT, "ready"), ""); };
+
+  await test("versions : comparaison numerique (1.10.0 > 1.9.0)", async () => {
+    assert.strictEqual(SYS.cmpVersions("1.10.0", "1.9.0"), 1);
+    assert.strictEqual(SYS.cmpVersions("1.2.0", "1.2.0"), 0);
+    assert.strictEqual(SYS.cmpVersions("1.2.0", "1.3.0"), -1);
+    assert.strictEqual(SYS.cmpVersions("2.0.0", "1.99.99"), 1);
+  });
+
+  await test("maintenance : info, version GitHub, erreurs reseau claires, depot valide", async () => {
+    const ok = mkSys({ fetchImpl: async (url) => { ok.url = url; return { ok: true, status: 200, text: async () => JSON.stringify({ version: "99.0.0" }) }; } });
+    const i = await ok.s.info();
+    assert.strictEqual(i.version, require("../package.json").version); assert.strictEqual(i.helper, false); assert.strictEqual(i.autoupdate, true); assert.strictEqual(i.last, null);
+    const l = await ok.s.latest();
+    assert.strictEqual(l.latest, "99.0.0"); assert.strictEqual(l.newer, true);
+    assert.ok(ok.url.startsWith("https://raw.githubusercontent.com/AurelXP7841/whatsappbotreply/main/package.json"));
+    const bad = mkSys({ env: { BOT_REPLY_REPO: "x/y; rm -rf /", BOT_REPLY_REF: "main?evil" }, fetchImpl: async (u) => { bad.url = u; return { ok: true, status: 200, text: async () => "{\"version\":\"1.0.0\"}" }; } });
+    await bad.s.latest(); assert.ok(bad.url.includes("AurelXP7841/whatsappbotreply/main/"), "depot/branche invalides : valeurs par defaut");
+    const e404 = mkSys({ fetchImpl: async () => ({ ok: false, status: 404, text: async () => "" }) });
+    await assert.rejects(() => e404.s.latest(), /404/);
+    const down = mkSys({ fetchImpl: async () => { throw new Error("ENOTFOUND"); } });
+    await assert.rejects(() => down.s.latest(), /injoignable/);
+    const junk = mkSys({ fetchImpl: async () => ({ ok: true, status: 200, text: async () => "<html>" }) });
+    await assert.rejects(() => junk.s.latest(), /illisible/);
+  });
+
+  await test("maintenance : actions = liste blanche, mot-cle seul transmis au service root, une seule operation a la fois", async () => {
+    const x = mkSys();
+    await assert.rejects(() => x.s.act("update"), (e) => e.status === 503 && /sudo bot-reply update/.test(e.message), "pont absent : explication claire");
+    enableHelper(x);
+    await assert.rejects(() => x.s.act("rm -rf /"), (e) => e.status === 400);
+    await assert.rejects(() => x.s.act("update; touch /tmp/x"), (e) => e.status === 400);
+    await assert.rejects(() => x.s.act(""), (e) => e.status === 400);
+    assert.deepStrictEqual(fs.readdirSync(x.env.BOT_REPLY_CTL_IN), [], "rien depose pour une action refusee");
+    for (const a of ["update", "force-update", "autoupdate-on", "autoupdate-off", "stop"]) {
+      for (const f of fs.readdirSync(x.env.BOT_REPLY_CTL_IN)) fs.unlinkSync(path.join(x.env.BOT_REPLY_CTL_IN, f));
+      await x.s.act(a);
+      const files = fs.readdirSync(x.env.BOT_REPLY_CTL_IN);
+      assert.strictEqual(files.length, 1); assert.strictEqual(fs.readFileSync(path.join(x.env.BOT_REPLY_CTL_IN, files[0]), "utf8"), a);
+    }
+    fs.writeFileSync(path.join(x.env.BOT_REPLY_CTL_OUT, "last.json"), JSON.stringify({ action: "update", state: "running", at: Date.now(), message: "en cours" }));
+    await assert.rejects(() => x.s.act("stop"), (e) => e.status === 409, "pas de 2e operation pendant une mise a jour");
+    fs.writeFileSync(path.join(x.env.BOT_REPLY_CTL_OUT, "last.json"), JSON.stringify({ action: "update", state: "running", at: Date.now() - 2 * 3600e3, message: "vieux" }));
+    assert.strictEqual((await x.s.info()).last.state, "error", "operation figee depuis > 1 h : consideree en echec, ne bloque plus");
+    fs.writeFileSync(path.join(x.env.BOT_REPLY_CTL_OUT, "last.json"), "pas du json");
+    assert.strictEqual((await x.s.info()).last, null);
+  });
+
+  await test("maintenance : redemarrage seulement si le bot est relance automatiquement", async () => {
+    let n = 0;
+    const no = mkSys({ restart: () => n++ });
+    await assert.rejects(() => no.s.act("restart"), (e) => e.status === 409);
+    const yes = mkSys({ env: { INVOCATION_ID: "abc" }, restart: () => n++ });
+    const r = await yes.s.act("restart"); assert.ok(/Redémarrage/.test(r.message));
+    await sleep(1000); assert.strictEqual(n, 1);
+  });
+
+  await test("maintenance : historique des mises a jour et rapport de diagnostic sans secret", async () => {
+    const x = mkSys({ getSessions: () => [{ name: "business", state: "ready", lastError: null }], getBrain: () => ({ engine: { isUsable: () => true }, where: "business", note: "" }), findBrowsers: () => ["/usr/bin/chromium"] });
+    assert.ok(/Aucune mise/.test(x.s.updateLog()));
+    fs.writeFileSync(x.env.BOT_REPLY_UPLOG, Array.from({ length: 100 }, (_, i) => "ligne " + i).join("\n") + "\n");
+    const lines = x.s.updateLog().split("\n"); assert.strictEqual(lines.length, 40); assert.strictEqual(lines[39], "ligne 99");
+    const d = await x.s.diag();
+    assert.ok(d.includes("bot-reply diag") && d.includes("Navigateurs trouves : /usr/bin/chromium") && d.includes("Session business : ready") && d.includes("Meta AI : pret"));
+    const c = cfgMod.get(); c.tools.ecoledirecte.password = "TOP-SECRET-ED"; cfgMod.update(c);
+    assert.ok(!(await x.s.diag()).includes("TOP-SECRET-ED"), "aucun mot de passe dans le rapport");
+    c.tools.ecoledirecte.password = ""; cfgMod.update(c);
+  });
+
+  await test("page du panneau : script valide, tous les #id existent, carte mot de passe rafraichie apres chargement de l'etat", async () => {
+    const html = fs.readFileSync(path.join(__dirname, "..", "panel", "index.html"), "utf8");
+    const js = /<script>([\s\S]*)<\/script>/.exec(html)[1];
+    new Function(js);   // erreur de syntaxe = echec
+    const ids = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+    const dup = [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]).filter((x, i, a) => a.indexOf(x) !== i);
+    assert.deepStrictEqual(dup, [], "ids en double");
+    const missing = [...new Set([...js.matchAll(/\$\("#([A-Za-z0-9_-]+)"\)/g)].map((m) => m[1]))].filter((x) => !ids.has(x));
+    assert.deepStrictEqual(missing, [], "ids utilises par le script mais absents de la page");
+    assert.ok(/async function pollStatus\(\)[\s\S]*?\n\}/.exec(js)[0].includes("renderPw()"), "regression : la carte mot de passe doit etre mise a jour quand l'etat du serveur arrive (sinon elle reste cachee)");
+    assert.ok(html.indexOf('id="pwCard"') < html.indexOf('id="setLimits"'), "carte mot de passe en tete des Reglages");
+  });
+
+  await test("panneau : routes /api/system protegees (cookie, Content-Type, Origin) et actions bornees", async () => {
+    const x = mkSys({ env: { INVOCATION_ID: "1" }, fetchImpl: async () => ({ ok: true, status: 200, text: async () => "{\"version\":\"99.0.0\"}" }) });
+    enableHelper(x);
+    try { fs.unlinkSync(path.join(cfgMod.paths.data, "panel-auth.json")); } catch (e) { /* le test precedent a change le mot de passe : on repart de zero */ }
+    const cfg0 = cfgMod.get(); cfg0.panel.port = 3950 + Math.floor(Math.random() * 40); cfgMod.update(cfg0);
+    const port = cfgMod.get().panel.port, base = "http://127.0.0.1:" + port, J = { "Content-Type": "application/json" };
+    const biz = { name: "business", label: "B", state: "ready", qrDataUrl: null, account: null };
+    const meta = new FakeMeta();
+    const panel = startPanel({ cfgMod, log, docs: new Docs(cfgMod.paths.docs, log), responder: new Responder({ getConfig: cfgMod.get, log, docs: new Docs(cfgMod.paths.docs, log), getMeta: () => meta }),
+      memory: new Memory(path.join(TMP, "mem-sys.json"), log), ed: null, password: "Secret!1", host: "127.0.0.1", system: x.s,
+      getSessions: () => [biz], getBrain: () => ({ engine: meta, where: "business", note: "" }), getBizClient: () => ({}), getBizSession: () => biz });
+    await new Promise((r) => panel.on("listening", r));
+    for (const [m, p] of [["GET", "/api/system"], ["GET", "/api/system/latest"], ["GET", "/api/system/diag"], ["GET", "/api/system/updatelog"], ["POST", "/api/system/action"]]) {
+      const r = await fetch(base + p, { method: m, headers: J, body: m === "POST" ? "{\"action\":\"stop\"}" : undefined }); assert.strictEqual(r.status, 401, p + " sans connexion");
+    }
+    assert.deepStrictEqual(fs.readdirSync(x.env.BOT_REPLY_CTL_IN), [], "aucune demande sans connexion");
+    let r = await fetch(base + "/login", { method: "POST", headers: J, body: JSON.stringify({ password: "Secret!1" }) });
+    const H = Object.assign({ Cookie: r.headers.get("set-cookie").split(";")[0] }, J);
+    const info = await (await fetch(base + "/api/system", { headers: H })).json(); assert.strictEqual(info.helper, true); assert.strictEqual(info.supervised, true);
+    assert.strictEqual((await (await fetch(base + "/api/system/latest", { headers: H })).json()).newer, true);
+    r = await fetch(base + "/api/system/action", { method: "POST", headers: { Cookie: H.Cookie, "Content-Type": "text/plain" }, body: "{\"action\":\"stop\"}" }); assert.strictEqual(r.status, 403, "Content-Type exige");
+    r = await fetch(base + "/api/system/action", { method: "POST", headers: Object.assign({ Origin: "http://evil.example" }, H), body: "{\"action\":\"stop\"}" }); assert.strictEqual(r.status, 403, "origine etrangere refusee");
+    assert.deepStrictEqual(fs.readdirSync(x.env.BOT_REPLY_CTL_IN), []);
+    r = await fetch(base + "/api/system/action", { method: "POST", headers: H, body: "{\"action\":\"format-disk\"}" }); assert.strictEqual(r.status, 400);
+    r = await fetch(base + "/api/system/action", { method: "POST", headers: H, body: "{\"action\":\"update\"}" }); assert.strictEqual(r.status, 200);
+    assert.strictEqual(fs.readdirSync(x.env.BOT_REPLY_CTL_IN).length, 1);
+    r = await fetch(base + "/api/system/inconnue", { headers: H }); assert.strictEqual(r.status, 404);
+    const dg = await (await fetch(base + "/api/system/diag", { headers: H })).json(); assert.ok(!dg.text.includes("Secret!1"));
+    panel.server.close();
+  });
+
   console.log("\n" + passed + " tests reussis" + (process.exitCode ? " - ECHECS ci-dessus" : ""));
   fs.rmSync(TMP, { recursive: true, force: true });
   process.exit(process.exitCode || 0);

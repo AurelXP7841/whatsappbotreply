@@ -29,6 +29,7 @@ Deux sessions WhatsApp possibles (`src/wa.js`, classe `Session`) : `business` (l
 | `src/ecoledirecte.js` | client **API non officielle** EcoleDirecte, cahier de texte uniquement, 2FA mémorisée, repli sur dernière copie |
 | `src/docs.js` | lecture PDF/docx/txt/md/csv/json, sélection des passages pertinents |
 | `src/panel.js` + `panel/index.html` | panneau web (API JSON + page unique), **auth par mot de passe** en mode serveur |
+| `src/system.js` | **maintenance depuis Réglages** : version locale/GitHub, mises à jour, redémarrage, arrêt, historique, diagnostic. Les actions root passent par le « pont » (voir plus bas) |
 | `src/config.js` | config validée/bornée, chemins (`BOT_REPLY_DATA` pour surcharger le dossier data) |
 | `src/log.js` | journal console + fichier + tampon pour le panneau |
 | `install.sh`, `deploy/bot-reply-cli.sh` | installation Ubuntu (service systemd `bot-reply`) et commande `bot-reply` |
@@ -38,7 +39,7 @@ Deux sessions WhatsApp possibles (`src/wa.js`, classe `Session`) : `business` (l
 ## Lancer, tester
 ```bash
 npm install                 # PUPPETEER_SKIP_DOWNLOAD=1 pour ne pas télécharger Chromium
-npm test                    # doit afficher « 37 tests reussis » (ou plus) — AUCUN réseau, dossier data temporaire
+npm test                    # doit afficher « 47 tests reussis » (ou plus) — AUCUN réseau, dossier data temporaire
 BOT_REPLY_DATA=/tmp/d node src/index.js     # panneau sur http://127.0.0.1:3100
 ```
 **Règle d'or : `npm test` doit passer avant et après toute modification. Ajoute un test pour tout comportement nouveau** (voir les `await test("…")` de `test/offline.js`).
@@ -91,6 +92,15 @@ Journal : `/var/log/bot-reply-update.log` (`bot-reply updatelog`).
 - **Tout ce qui est poussé sur `main` avec une version supérieure est installé en root chez tous les utilisateurs dans l'heure.** `npm test` doit être vert ; pas de changement qui casse `install.sh` ou le démarrage ; ne jamais supprimer/renommer `deploy/bot-reply-cli.sh` ni `install.sh`. Préférer pousser d'abord sur une autre branche et tester (`BOT_REPLY_REF=ma-branche`).
 - Ne casse pas la compatibilité des fichiers `data/` : une version doit relire les données écrites par la précédente (migration dans `config.js`/`memory.js` si le format change).
 - Le compte GitHub propriétaire = contrôle de tous les serveurs : activer la double authentification.
+
+## Pont panneau → root (Réglages > Serveur et mises à jour)
+Le service tourne sous l'utilisateur `botreply` (sans root, `NoNewPrivileges`). Pour que le panneau puisse faire ce que font `sudo bot-reply update|stop|autoupdate`, `install.sh` installe :
+- `bot-reply-ctl.path` (root) qui surveille `/var/lib/bot-reply/ctl-in/` (dossier appartenant à `botreply`) et déclenche `bot-reply-ctl.service` ;
+- ce service exécute `bot-reply ctl-run` (`deploy/bot-reply-cli.sh`) qui lit chaque fichier déposé, le supprime, et n'accepte **que** ces mots : `update`, `force-update`, `autoupdate-on`, `autoupdate-off`, `stop`. Le panneau ne transmet **jamais** de commande ni d'argument, uniquement un de ces mots ;
+- le résultat est écrit dans `/var/lib/bot-reply-ctl/last.json` (dossier **root**, lisible par le panneau) ; `ready` dans ce dossier = pont installé (`system.js` → `helperReady()`) ;
+- `update` = `autoupdate-run` (avec retour arrière automatique) ; `force-update` = idem avec `BOT_REPLY_FORCE=1` (réinstalle même sans version plus récente). `restart` n'a pas besoin de root : `process.exit(3)` après arrêt propre, `Restart=always` (systemd) ou `start-bot-reply.bat` relancent.
+
+**Règles si tu modifies ça :** toute nouvelle action = nouvelle entrée dans la liste blanche de `ctl-run` **et** dans `HELPER_ACTIONS` de `system.js`, avec un test ; jamais d'`eval`, ni de chemin/argument venant du panneau ; les fichiers du dossier `ctl-in` sont non fiables (un lien, un tube ou un dossier y est supprimé sans être lu) ; le root n'écrit **jamais** dans un dossier que `botreply` contrôle. Banc d'essai de `ctl-run` : variables `BOT_REPLY_CTL_IN`, `BOT_REPLY_CTL_OUT`, `BOT_REPLY_APP`, `BOT_REPLY_RAW`, `BOT_REPLY_UPLOG`, `BOT_REPLY_BACKUP`, `BOT_REPLY_FAILED`, `BOT_REPLY_ENVF` permettent de le faire tourner sur un faux GitHub avec un faux `systemctl`.
 
 ## Déploiement / publication
 - Dépôt public : `AurelXP7841/whatsappbotreply`, branche **`main`**. `install.sh` télécharge `https://github.com/AurelXP7841/whatsappbotreply/archive/refs/heads/main.tar.gz` : **toute modification poussée sur `main` est installée par `bot-reply update` et, si `version` augmente, automatiquement par tous les serveurs** — ne pousse donc rien de cassé (tests verts).
