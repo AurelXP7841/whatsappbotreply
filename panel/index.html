@@ -741,6 +741,7 @@ function renderSys(checking) {
   <div class="sysbtns">
     <button class="btn primary" data-sys="update" ${dis(helper)}>⬇ Mettre à jour maintenant</button>
     <button class="btn" data-sys="force-update" ${dis(helper)}>Réinstaller (même version)</button>
+    <button class="btn danger" data-sys="clean-reinstall" ${dis(helper)}>Tout nettoyer et réinstaller (Chromium compris)</button>
     <button class="btn" data-sys="restart" ${dis(sys.supervised)}>↻ Redémarrer le bot</button>
     <button class="btn danger" data-sys="stop" ${dis(helper)}>■ Arrêter le bot</button>
   </div>
@@ -756,6 +757,7 @@ function renderSys(checking) {
 const SYS_CONFIRM = {
   update: "Mettre à jour maintenant ?\n\nSi une version plus récente existe sur GitHub, elle sera installée (3 à 6 minutes). Le panneau se coupera puis reviendra.",
   "force-update": "Réinstaller la version de GitHub même si elle porte le même numéro ?\n\n3 à 6 minutes ; le panneau se coupera puis reviendra. Retour automatique à l'ancienne version en cas d'échec.",
+  "clean-reinstall": "TOUT NETTOYER ET RÉINSTALLER ?\n\nSera supprimé : Chromium, Google Chrome, leurs caches et les sessions WhatsApp (vous devrez rescanner les QR codes).\nSera conservé : réglages, documents, mémoire, mot de passe.\n\nPuis tout est réinstallé depuis GitHub (5 à 10 minutes, le bot est arrêté pendant ce temps, le panneau se coupe puis revient).",
   restart: "Redémarrer le bot ?\n\nLes réponses automatiques s'interrompent quelques secondes.",
   stop: "ARRÊTER le bot ?\n\nLe panneau ne sera plus accessible et plus aucune réponse ne sera envoyée. Pour le relancer, il faudra se connecter en SSH et taper :\nsudo bot-reply start\n\n(Pour simplement mettre les réponses en pause, utilisez plutôt l'interrupteur « Réponses automatiques » en haut.)",
 };

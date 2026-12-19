@@ -98,7 +98,7 @@ Journal : `/var/log/bot-reply-update.log` (`bot-reply updatelog`).
 ## Pont panneau → root (Réglages > Serveur et mises à jour)
 Le service tourne sous l'utilisateur `botreply` (sans root, `NoNewPrivileges`). Pour que le panneau puisse faire ce que font `sudo bot-reply update|stop|autoupdate`, `install.sh` installe :
 - `bot-reply-ctl.path` (root) qui surveille `/var/lib/bot-reply/ctl-in/` (dossier appartenant à `botreply`) et déclenche `bot-reply-ctl.service` ;
-- ce service exécute `bot-reply ctl-run` (`deploy/bot-reply-cli.sh`) qui lit chaque fichier déposé, le supprime, et n'accepte **que** ces mots : `update`, `force-update`, `autoupdate-on`, `autoupdate-off`, `stop`. Le panneau ne transmet **jamais** de commande ni d'argument, uniquement un de ces mots ;
+- ce service exécute `bot-reply ctl-run` (`deploy/bot-reply-cli.sh`) qui lit chaque fichier déposé, le supprime, et n'accepte **que** ces mots : `update`, `force-update`, `autoupdate-on`, `autoupdate-off`, `stop`, `clean-reinstall` (efface `browsers/`, `data/sessions`, caches, purge Chrome apt, puis `force-update`). Le panneau ne transmet **jamais** de commande ni d'argument, uniquement un de ces mots ;
 - le résultat est écrit dans `/var/lib/bot-reply-ctl/last.json` (dossier **root**, lisible par le panneau) ; `ready` dans ce dossier = pont installé (`system.js` → `helperReady()`) ;
 - `update` = `autoupdate-run` (avec retour arrière automatique) ; `force-update` = idem avec `BOT_REPLY_FORCE=1` (réinstalle même sans version plus récente). `restart` n'a pas besoin de root : `process.exit(3)` après arrêt propre, `Restart=always` (systemd) ou `start-bot-reply.bat` relancent.
 

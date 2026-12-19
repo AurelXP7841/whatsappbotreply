@@ -5,6 +5,7 @@ APP=${BOT_REPLY_APP:-/opt/bot-reply}
 BACKUP=${BOT_REPLY_BACKUP:-/var/lib/bot-reply/backup-app.tgz}
 UPLOG=${BOT_REPLY_UPLOG:-/var/log/bot-reply-update.log}
 FAILED=${BOT_REPLY_FAILED:-/var/lib/bot-reply/update-failed}
+DATA=${BOT_REPLY_DATA_DIR:-/var/lib/bot-reply/data}
 PORT=3100
 envget() { sed -n "s/^$1=//p" "$ENVF" 2>/dev/null | head -1; }
 REPO=$(envget BOT_REPLY_REPO); REPO=${REPO:-AurelXP7841/whatsappbotreply}
@@ -15,7 +16,19 @@ remotever() { curl -fsS -m 20 "$RAW/package.json" | node -e 'let s="";process.st
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }   # $1 est plus recent que $2
 stamp() { date '+%F %T'; }
 need_root() { [ "$(id -u)" = 0 ] || { echo "Ajoutez sudo :  sudo bot-reply $1"; exit 1; }; }
+# Nettoyage complet des navigateurs puis reinstallation : arrete le bot, supprime Chromium (Playwright), Google Chrome,
+# leurs caches et les sessions WhatsApp (profils Chrome), puis reinstalle tout depuis GitHub (install.sh, avec retour arriere automatique du programme).
+# CONSERVE : reglages, documents, memoire, mot de passe (data/ hors sessions).
+clean_reinstall() {
+  systemctl stop bot-reply 2>/dev/null
+  pkill -f "$APP/browsers" 2>/dev/null; pkill -f "/var/lib/bot-reply/data/sessions" 2>/dev/null
+  rm -rf --one-file-system -- "${APP:?}/browsers" "${DATA:?}/sessions" "${HOME_BOT:-/var/lib/bot-reply}/.cache" "${BOT_REPLY_ROOT_HOME:-/root}/.cache/ms-playwright" "${BOT_REPLY_ROOT_HOME:-/root}/.cache/puppeteer" 2>/dev/null
+  [ -n "${BOT_REPLY_NO_APT:-}" ] || DEBIAN_FRONTEND=noninteractive apt-get purge -y google-chrome-stable chromium chromium-browser >/dev/null 2>&1 || true
+  echo "$(stamp) navigateurs et sessions WhatsApp effaces : reinstallation" >>"$UPLOG" 2>/dev/null
+  BOT_REPLY_FORCE=1 bash "$0" autoupdate-run
+}
 case "${1:-help}" in
+  clean-reinstall) need_root clean-reinstall; clean_reinstall; echo "Termine. Rescannez les QR codes dans le panneau (Accueil)." ;;
   status)  echo "bot-reply v$(localver)"; systemctl status bot-reply --no-pager -l | head -20 ;;
   logs)    echo "(Ctrl+C pour quitter)"; journalctl -u bot-reply -f -n 80 --no-pager -o cat ;;
   start|stop|restart) need_root "$1"; systemctl "$1" bot-reply && echo "OK : $1" ;;
@@ -71,6 +84,10 @@ case "${1:-help}" in
             if [ -n "$FV" ] && newer "$FV" "$N"; then result "$A" error "La version v$FV a déjà échoué ici et n'est plus retentée. Publiez une version plus récente, ou utilisez « Réinstaller »."
             else result "$A" done "Déjà à jour (v$N)."; fi
           fi ;;
+        clean-reinstall)
+          result "$A" running "Nettoyage complet puis réinstallation (5 à 10 minutes) : le panneau va se couper puis revenir."
+          if clean_reinstall; then result "$A" done "Nettoyage et réinstallation terminés (v$(localver)). Rescannez les QR codes dans l'onglet Accueil."
+          else result "$A" error "La réinstallation a échoué. Voir l'historique ; en SSH : sudo bot-reply clean-reinstall"; fi ;;
         autoupdate-on)
           if systemctl enable --now bot-reply-update.timer >/dev/null 2>&1; then result "$A" done "Mises à jour automatiques activées."; else result "$A" error "Impossible d'activer le minuteur de mise à jour."; fi ;;
         autoupdate-off)

@@ -9,7 +9,7 @@ const os = require("os");
 const path = require("path");
 const { execFile } = require("child_process");
 
-const HELPER_ACTIONS = new Set(["update", "force-update", "autoupdate-on", "autoupdate-off", "stop"]);
+const HELPER_ACTIONS = new Set(["update", "force-update", "autoupdate-on", "autoupdate-off", "stop", "clean-reinstall"]);
 const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 const REF_RE = /^[\w./-]+$/;
 const DEFAULT_REPO = "AurelXP7841/whatsappbotreply";

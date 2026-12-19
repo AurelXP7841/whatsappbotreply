@@ -1,6 +1,6 @@
 {
   "name": "bot-reply",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "Reponses automatiques WhatsApp Business propulsees par Meta AI",
   "main": "src/index.js",

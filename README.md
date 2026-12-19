@@ -39,6 +39,7 @@ Depuis la version 1.3.0, **chaque commande ci-dessous a son équivalent dans l'o
 | `bot-reply update` | met à jour tout de suite depuis GitHub | « Mettre à jour maintenant » / « Réinstaller (même version) » |
 | `bot-reply version` | version installée / disponible | « Version installée » / « Version sur GitHub » |
 | `sudo bot-reply autoupdate on` / `off` | active / coupe les mises à jour automatiques | bouton Activer / Désactiver |
+| `sudo bot-reply clean-reinstall` | arrête le bot, supprime Chromium/Chrome, leurs caches et les sessions WhatsApp, puis réinstalle tout (garde réglages, documents, mémoire, mot de passe) | « Tout nettoyer et réinstaller » |
 | `bot-reply updatelog` | historique des mises à jour | « Historique des mises à jour » |
 | `bot-reply diag` | rapport complet à copier-coller | « Rapport de diagnostic » |
 

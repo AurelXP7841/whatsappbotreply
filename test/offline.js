@@ -783,7 +783,7 @@ function rig(cfgOver, extra = {}) {
     await assert.rejects(() => x.s.act("update; touch /tmp/x"), (e) => e.status === 400);
     await assert.rejects(() => x.s.act(""), (e) => e.status === 400);
     assert.deepStrictEqual(fs.readdirSync(x.env.BOT_REPLY_CTL_IN), [], "rien depose pour une action refusee");
-    for (const a of ["update", "force-update", "autoupdate-on", "autoupdate-off", "stop"]) {
+    for (const a of ["update", "force-update", "autoupdate-on", "autoupdate-off", "stop", "clean-reinstall"]) {
       for (const f of fs.readdirSync(x.env.BOT_REPLY_CTL_IN)) fs.unlinkSync(path.join(x.env.BOT_REPLY_CTL_IN, f));
       await x.s.act(a);
       const files = fs.readdirSync(x.env.BOT_REPLY_CTL_IN);
@@ -920,6 +920,26 @@ function rig(cfgOver, extra = {}) {
     await new Promise((r) => setTimeout(r, 2600));
     assert.strictEqual(b.inits, 1); assert.strictEqual(b.note, "");
     await a.stop(); await b.stop();
+  });
+
+  await test("clean-reinstall (banc d'essai bash) : efface navigateurs + sessions, garde reglages/docs, relance l'installation", async () => {
+    const { spawnSync } = require("child_process");
+    const d = path.join(TMP, "ci"); const app = path.join(d, "app"), data = path.join(d, "data"), cin = path.join(d, "in"), cout = path.join(d, "out"), bin = path.join(d, "bin"), home = path.join(d, "roothome");
+    for (const x of [path.join(app, "browsers", "chromium-1"), path.join(data, "sessions", "session-business"), path.join(data, "docs"), cin, cout, bin, path.join(home, ".cache", "ms-playwright")]) fs.mkdirSync(x, { recursive: true });
+    fs.writeFileSync(path.join(app, "package.json"), "{\"version\":\"1.4.1\"}"); fs.writeFileSync(path.join(data, "config.json"), "{}"); fs.writeFileSync(path.join(data, "docs", "a.txt"), "x");
+    fs.writeFileSync(path.join(bin, "systemctl"), "#!/bin/sh\necho \"$@\" >> " + path.join(d, "sysctl.log") + "\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "id"), "#!/bin/sh\necho 0\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(cin, "demande"), "clean-reinstall");
+    const env = Object.assign({}, process.env, { PATH: bin + ":" + process.env.PATH, BOT_REPLY_APP: app, BOT_REPLY_DATA_DIR: data, BOT_REPLY_CTL_IN: cin, BOT_REPLY_CTL_OUT: cout, BOT_REPLY_UPLOG: path.join(d, "up.log"), BOT_REPLY_BACKUP: path.join(d, "b.tgz"), BOT_REPLY_FAILED: path.join(d, "f"), BOT_REPLY_ENVF: path.join(d, "env"), BOT_REPLY_NO_APT: "1", BOT_REPLY_ROOT_HOME: home, BOT_REPLY_RAW: "http://127.0.0.1:9" });
+    const r = spawnSync("bash", [path.join(__dirname, "..", "deploy", "bot-reply-cli.sh"), "ctl-run"], { env, encoding: "utf8", timeout: 60000 });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.ok(!fs.existsSync(path.join(app, "browsers")), "Chromium efface");
+    assert.ok(!fs.existsSync(path.join(data, "sessions")), "sessions WhatsApp effacees");
+    assert.ok(!fs.existsSync(path.join(home, ".cache", "ms-playwright")), "cache Playwright efface");
+    assert.ok(fs.existsSync(path.join(data, "config.json")) && fs.existsSync(path.join(data, "docs", "a.txt")), "reglages et documents conserves");
+    assert.ok(fs.readFileSync(path.join(d, "sysctl.log"), "utf8").includes("stop bot-reply"));
+    assert.deepStrictEqual(fs.readdirSync(cin), [], "demande consommee");
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(cout, "last.json"), "utf8")).action, "clean-reinstall");
   });
 
   await test("panneau : boutons Connecter / Arreter / Effacer par compte (routes /api/session/...)", async () => {
