@@ -970,6 +970,14 @@ function rig(cfgOver, extra = {}) {
     r = await fetch(base + "/api/session/business/screenshot"); assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get("content-type"), "image/png"); assert.strictEqual(await r.text(), "PNGDATA");
     assert.strictEqual((await fetch(base + "/api/session/perso/screenshot")).status, 503);
     assert.strictEqual((await fetch(base + "/api/session/inconnu/screenshot")).status, 404);
+    const got = []; b.click = async (x, y) => { if (!(x >= 0)) throw new Error("Position invalide."); got.push(["click", x, y]); }; b.key = async (k) => { if (k !== "Enter") throw new Error("Touche non autorisee."); got.push(["key", k]); }; b.type = async (t) => { got.push(["type", t]); }; b.scroll = async (d) => { got.push(["scroll", d]); };
+    const rp = (k, body) => fetch(base + "/api/session/business/remote/" + k, { method: "POST", headers: J, body: JSON.stringify(body) });
+    assert.strictEqual((await rp("click", { x: 120, y: 80 })).status, 200); assert.strictEqual((await rp("click", { x: -5, y: 1 })).status, 400);
+    assert.strictEqual((await rp("key", { key: "Enter" })).status, 200); assert.strictEqual((await rp("key", { key: "Delete" })).status, 400);
+    assert.strictEqual((await rp("type", { text: "ok" })).status, 200); assert.strictEqual((await rp("scroll", { dy: 400 })).status, 200);
+    assert.deepStrictEqual(got, [["click", 120, 80], ["key", "Enter"], ["type", "ok"], ["scroll", 400]]);
+    assert.strictEqual((await fetch(base + "/api/session/business/remote/click", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" })).status, 403, "Content-Type exige");
+    assert.strictEqual((await fetch(base + "/api/session/perso/remote/click", { method: "POST", headers: J, body: JSON.stringify({ x: 1, y: 1 }) })).status, 404, "compte sans commande a distance");
     assert.strictEqual((await fetch(base + "/api/session/business/connect", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" })).status, 403, "Content-Type exige");
     assert.strictEqual((await fetch(base + "/api/session/business/connect", { method: "POST", headers: Object.assign({ Origin: "http://evil.example" }, J), body: "{}" })).status, 403);
     panel.server.close();

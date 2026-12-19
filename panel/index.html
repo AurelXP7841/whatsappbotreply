@@ -406,7 +406,7 @@ function renderHome() {
     const wait = s.state === "starting" ? `<p class="hint" style="margin:8px 0 0">Démarrage de WhatsApp Web depuis ${secs} s : le QR code s'affiche ici dans 20 secondes à 2 minutes.${prog} Patientez, ne relancez pas.</p>`
       : s.state === "authenticated" ? `<p class="hint" style="margin:8px 0 0">QR code scanné. WhatsApp charge vos conversations depuis ${secs} s (jusqu'à 2 minutes sur un petit serveur).${prog} Si ça dépasse, le programme relance tout seul.</p>` : "";
     const run = ["starting", "qr", "authenticated", "ready", "disconnected"].includes(s.state);
-    const shot = run && s.state !== "ready" ? `<a class="btn" href="/api/session/${s.name}/screenshot" target="_blank" rel="noopener" style="text-decoration:none">Voir l'écran du navigateur</a>` : "";
+    const shot = run ? `<button class="btn" data-view="${s.name}">Voir et contrôler le navigateur</button>` : "";
     const btns = shot + (run
       ? `<button class="btn" data-sess="${s.name}" data-act="disconnect">${s.state === "ready" ? "Arrêter" : "Annuler / masquer le QR code"}</button>`
       : `<button class="btn primary" data-sess="${s.name}" data-act="connect">${s.saved ? "Connecter" : "Afficher le QR code"}</button>`)
@@ -422,6 +422,8 @@ function renderHome() {
 }
 
 $("#sessions").addEventListener("click", async (e) => {
+  const v = e.target.closest("button[data-view]");
+  if (v) { openViewer(v.dataset.view); return; }
   const b = e.target.closest("button[data-sess]");
   if (!b) return;
   const { sess, act } = b.dataset;
@@ -431,6 +433,53 @@ $("#sessions").addEventListener("click", async (e) => {
   try { status = await api("/api/session/" + sess + "/" + act, "POST", {}); renderHeader(); renderHome(); }
   catch (er) { toast(er.message || "Action impossible", true); b.disabled = false; }
 });
+
+/* ---------- navigateur a distance : voir, cliquer, ecrire ---------- */
+let viewer = null;
+function openViewer(name) {
+  closeViewer();
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:50;display:flex;flex-direction:column;align-items:center;padding:12px;overflow:auto";
+  box.innerHTML = `<div style="background:var(--card);border-radius:10px;padding:12px;max-width:1150px;width:100%">
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <b>Navigateur du bot (${esc(name)})</b><span class="small" id="vMsg">Cliquez sur l'image pour cliquer dans le navigateur.</span>
+      <span style="flex:1"></span>
+      <button class="btn" id="vClose">Fermer</button>
+    </div>
+    <div style="position:relative;line-height:0"><img id="vImg" alt="écran du navigateur" style="display:none;width:100%;border:1px solid var(--line);border-radius:6px;cursor:crosshair;background:#fff;min-height:120px"><div id="vDot" style="position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border:3px solid #e11;border-radius:50%;display:none;pointer-events:none"></div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+      <input type="text" id="vText" placeholder="Texte à taper dans le champ sélectionné" style="flex:1;min-width:180px">
+      <button class="btn" id="vType">Écrire</button>
+      <button class="btn" data-k="Enter">Entrée</button><button class="btn" data-k="Escape">Échap</button><button class="btn" data-k="Tab">Tab</button>
+      <button class="btn" id="vUp">▲ Défiler</button><button class="btn" id="vDown">▼ Défiler</button>
+    </div></div>`;
+  document.body.appendChild(box);
+  const img = box.querySelector("#vImg"), dot = box.querySelector("#vDot"), msg = box.querySelector("#vMsg");
+  viewer = { box, timer: null, busy: false, url: null };
+  const send = async (kind, body) => { try { await api("/api/session/" + name + "/remote/" + kind, "POST", body); msg.textContent = "Envoyé."; refresh(); } catch (er) { msg.textContent = er.message; } };
+  const refresh = async () => {
+    if (!viewer || viewer.busy) return; viewer.busy = true;
+    try {
+      const r = await fetch("/api/session/" + name + "/screenshot?t=" + Date.now());
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Erreur " + r.status);
+      const u = URL.createObjectURL(await r.blob()); const old = viewer && viewer.url; img.src = u; img.style.display = ""; if (viewer) viewer.url = u; if (old) URL.revokeObjectURL(old);
+    } catch (er) { msg.textContent = er.message; }
+    if (viewer) viewer.busy = false;
+  };
+  img.addEventListener("click", (e) => {
+    const r = img.getBoundingClientRect();
+    if (!img.naturalWidth) return;
+    dot.style.left = (e.clientX - r.left) + "px"; dot.style.top = (e.clientY - r.top) + "px"; dot.style.display = "block"; setTimeout(() => { dot.style.display = "none"; }, 900);
+    send("click", { x: (e.clientX - r.left) * img.naturalWidth / r.width, y: (e.clientY - r.top) * img.naturalHeight / r.height });
+  });
+  box.querySelector("#vClose").onclick = closeViewer;
+  box.querySelector("#vType").onclick = () => { const t = box.querySelector("#vText"); if (t.value) { send("type", { text: t.value }); t.value = ""; } };
+  box.querySelectorAll("button[data-k]").forEach((b) => { b.onclick = () => send("key", { key: b.dataset.k }); });
+  box.querySelector("#vUp").onclick = () => send("scroll", { dy: -400 });
+  box.querySelector("#vDown").onclick = () => send("scroll", { dy: 400 });
+  refresh(); viewer.timer = setInterval(refresh, 1500);
+}
+function closeViewer() { if (!viewer) return; clearInterval(viewer.timer); if (viewer.url) URL.revokeObjectURL(viewer.url); viewer.box.remove(); viewer = null; }
 
 async function pollStatus() {
   try { status = await api("/api/status"); if (status.defaultPassword && !window.__pwNag) { window.__pwNag = 1; toast("Changez le mot de passe par défaut : Réglages > Mot de passe du panneau", true); } renderHeader(); renderPw(); if (tab === "home") renderHome(); } catch (e) { /* serveur arrete */ }

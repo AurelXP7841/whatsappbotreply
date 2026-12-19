@@ -211,6 +211,22 @@ function startPanel(ctx) {
         } catch (e) { return fail(res, 503, e.message); }
       }
     }
+    {
+      const rm = /^\/api\/session\/([a-z]+)\/remote\/(click|key|type|scroll)$/.exec(p);
+      if (rm) {
+        if (m !== "POST") return fail(res, 405, "Methode non autorisee");
+        const s = ctx.getSessions().find((x) => x.name === rm[1]);
+        if (!s || typeof s[rm[2]] !== "function") return fail(res, 404, "Compte inconnu");
+        const body = await readBody(req, 5000);
+        try {
+          if (rm[2] === "click") await s.click(body.x, body.y);
+          else if (rm[2] === "key") await s.key(String(body.key || ""));
+          else if (rm[2] === "type") await s.type(body.text);
+          else await s.scroll(body.dy);
+        } catch (e) { return fail(res, 400, e.message); }
+        return sendJson(res, 200, { ok: true });
+      }
+    }
     // Connexion WhatsApp a la demande : afficher le QR code (connect), arreter (disconnect), effacer la session (reset)
     {
       const mm = /^\/api\/session\/([a-z]+)\/(connect|disconnect|reset)$/.exec(p);

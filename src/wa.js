@@ -86,7 +86,7 @@ class Session extends EventEmitter {
       authStrategy: new LocalAuth({ clientId: opts.clientId, dataPath: opts.sessionsDir }),
       authTimeoutMs: START_WAIT_MS,
       puppeteer: {
-        executablePath: this.browsers[0], headless: true, protocolTimeout: 240000,
+        executablePath: this.browsers[0], headless: true, protocolTimeout: 240000, defaultViewport: { width: 1100, height: 760 },
         args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--disable-extensions", "--mute-audio"],
       },
     });
@@ -263,6 +263,27 @@ class Session extends EventEmitter {
     const pg = this.client.pupPage;
     if (!pg || !this.wanted) throw new Error("Le navigateur n'est pas demarre.");
     return await Promise.race([pg.screenshot({ type: "png" }), new Promise((_, rej) => setTimeout(() => rej(new Error("la page ne repond pas")), 15000))]);
+  }
+
+  // Commandes a distance (panneau > "Voir et controler le navigateur") : clic, touche, texte, defilement.
+  page() { const pg = this.client.pupPage; if (!pg || !this.wanted) throw new Error("Le navigateur n'est pas demarre."); return pg; }
+  async click(x, y) {
+    x = Number(x); y = Number(y);
+    if (!(x >= 0 && x <= 4000 && y >= 0 && y <= 4000)) throw new Error("Position invalide.");
+    await this.page().mouse.click(Math.round(x), Math.round(y));
+  }
+  async key(k) {
+    if (!["Escape", "Enter", "Tab", "Backspace", "ArrowDown", "ArrowUp", "PageDown", "PageUp"].includes(k)) throw new Error("Touche non autorisee.");
+    await this.page().keyboard.press(k);
+  }
+  async type(text) {
+    text = String(text || "");
+    if (!text || text.length > 200) throw new Error("Texte vide ou trop long (200 caracteres max).");
+    await this.page().keyboard.type(text, { delay: 30 });
+  }
+  async scroll(dy) {
+    dy = Math.max(-2000, Math.min(2000, Number(dy) || 0));
+    await this.page().mouse.wheel({ deltaY: dy });
   }
 
   // Verrous laisses par un Chrome tue brutalement : sinon le navigateur croit que le profil est utilise.
