@@ -905,6 +905,23 @@ function rig(cfgOver, extra = {}) {
     await s.stop();
   });
 
+  await test("WhatsApp : un seul navigateur a la fois au demarrage (2 comptes), avancement visible", async () => {
+    const { Session } = require("../src/wa");
+    const logs = { info() {}, warn() {}, error() {} };
+    const mk = (id) => { const x = new Session({ name: id, label: id, clientId: id, sessionsDir: path.join(TMP, "sess-gate"), browsers: ["/bin/true"], log: logs }); x.inits = 0; x.client.initialize = async () => { x.inits++; }; x.client.destroy = async () => {}; return x; };
+    const a = mk("ga"), b = mk("gb");
+    a.connect(); await new Promise((r) => setTimeout(r, 80));
+    assert.strictEqual(a.inits, 1); assert.strictEqual(a.state, "starting");
+    b.connect(); await new Promise((r) => setTimeout(r, 300));
+    assert.strictEqual(b.inits, 0, "le 2e attend que le 1er ait fini de charger");
+    assert.ok(b.note.includes("En attente"));
+    a.client.emit("loading_screen", 40, "WhatsApp"); assert.strictEqual(a.progress, "40% WhatsApp");
+    a.client.emit("qr", "2@x");
+    await new Promise((r) => setTimeout(r, 2600));
+    assert.strictEqual(b.inits, 1); assert.strictEqual(b.note, "");
+    await a.stop(); await b.stop();
+  });
+
   await test("panneau : boutons Connecter / Arreter / Effacer par compte (routes /api/session/...)", async () => {
     const cfg0 = JSON.parse(JSON.stringify(cfgMod.get()));
     cfg0.panel.port = 3190 + Math.floor(Math.random() * 500);

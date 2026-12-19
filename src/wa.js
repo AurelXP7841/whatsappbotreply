@@ -53,6 +53,9 @@ const nameOf = (p) => String(p);
 const START_WAIT_MS = 180000;     // WhatsApp Web peut etre lent (serveur modeste, profil vide = tout retelecharger) : 3 min avant d'abandonner (la bibliotheque n'en laisse que 30 s par defaut)
 const QR_VISIBLE_MS = 180000;     // un QR code non scanne est masque (navigateur arrete) apres 3 min : on le reaffiche d'un clic
 
+const ALL = [];                  // toutes les sessions : on ne lance qu'un Chrome a la fois au demarrage (2 en parallele saturent un petit serveur)
+const AUTH_TO_READY_MS = 150000;  // "authentifie" mais jamais "pret" : WhatsApp charge ses donnees trop lentement -> on relance (la session est deja enregistree)
+
 class Session extends EventEmitter {
   // opts : { name, label, clientId, sessionsDir, browsers, chromePath, log }
   // Demarrage A LA DEMANDE : rien ne se lance tant que connect() n'est pas appele (bouton du panneau),
@@ -70,6 +73,8 @@ class Session extends EventEmitter {
     this.stopped = false;           // arret definitif du programme
     this.wanted = false;            // l'utilisateur (ou une session enregistree) veut cette connexion
     this.wasReady = false;
+    this.progress = "";             // avancement du chargement de WhatsApp Web ("45% WhatsApp"), affiche dans le panneau
+    this.since = Date.now();        // depuis quand l'etat actuel
     this.browsers = (opts.browsers && opts.browsers.length) ? opts.browsers : [opts.chromePath].filter(Boolean);
     this.bi = 0;                    // navigateur en cours d'essai
     this.fails = 0;                 // echecs de demarrage d'affilee
@@ -86,11 +91,19 @@ class Session extends EventEmitter {
       },
     });
     this.wire();
+    ALL.push(this);
   }
 
   set(state) {
+    if (state !== this.state) { this.since = Date.now(); if (state !== "starting" && state !== "authenticated") this.progress = ""; }
     this.state = state;
-    if (state === "qr" || state === "authenticated" || state === "ready") { this.attemptOk = true; this.fails = 0; clearTimeout(this.watch); }
+    clearTimeout(this.authWatch);
+    if (state === "qr" || state === "authenticated" || state === "ready") { this.attemptOk = true; clearTimeout(this.watch); }
+    if (state === "qr" || state === "ready") this.fails = 0;
+    if (state === "authenticated") {
+      // le QR est scanne mais WhatsApp ne devient jamais "pret" : on relance au lieu de rester bloque indefiniment
+      this.authWatch = setTimeout(() => { if (this.state === "authenticated" && this.wanted && !this.stopped) { this.lastError = "chargement trop long apres l'authentification"; this.failover("WhatsApp met trop de temps a charger vos conversations", 3000); } }, AUTH_TO_READY_MS);
+    }
     this.emit("state", state);
   }
 
@@ -134,7 +147,7 @@ class Session extends EventEmitter {
       }
       require("qrcode").toDataURL(qr, { margin: 1, width: 320 }).then((u) => { this.qrDataUrl = u; }).catch(() => {});
     });
-    c.on("loading_screen", (p, m) => this.log.info(tag + "chargement WhatsApp Web : " + p + "% " + m));
+    c.on("loading_screen", (p, m) => { this.progress = p + "% " + m; this.log.info(tag + "chargement WhatsApp Web : " + p + "% " + m); });
     c.on("authenticated", () => { clearTimeout(this.qrTimer); this.qrDataUrl = null; this.set("authenticated"); this.log.info(tag + "authentifie."); });
     c.on("auth_failure", (m) => { this.lastError = String(m); this.set("error"); this.log.error(tag + "echec d'authentification : " + m); this.failover("echec d'authentification", 5000); });
     c.on("ready", () => {
@@ -182,7 +195,7 @@ class Session extends EventEmitter {
   // Bouton "Arreter" : coupe le navigateur, garde la session enregistree.
   async disconnect(note) {
     this.wanted = false; this.wasReady = false;
-    clearTimeout(this.watch); clearTimeout(this.qrTimer);
+    clearTimeout(this.watch); clearTimeout(this.qrTimer); clearTimeout(this.authWatch);
     await this.closeBrowser();
     this.qrDataUrl = null; this.account = null; this.lastError = ""; this.note = note || "";
     this.set("idle");
@@ -240,6 +253,12 @@ class Session extends EventEmitter {
     this.restarting = true;
     setTimeout(async () => {
       try { await this.closeBrowser(); } catch (e) { /* ignore */ }
+      // un seul Chrome a la fois pendant le demarrage : on attend que l'autre compte ait fini de charger
+      for (let i = 0; i < 90 && this.wanted && !this.stopped && ALL.some((o) => o !== this && o.wanted && (o.state === "starting" || o.state === "authenticated")); i++) {
+        this.note = "En attente : l'autre compte WhatsApp finit de se charger (un seul a la fois).";
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      if (this.note.startsWith("En attente")) this.note = "";
       this.restarting = false;
       this.start();
     }, delay);

@@ -401,7 +401,10 @@ function renderHome() {
     const qr = s.qr ? `<div><b>Scannez ce QR code</b> avec ${who} : WhatsApp &gt; Réglages &gt; Appareils connectés &gt; Connecter un appareil. Il se renouvelle tout seul et disparaît au bout de 3 minutes.<img class="qr" alt="QR code" src="${s.qr}"></div>` : "";
     const err = s.error && (s.state === "error" || s.state === "idle") ? `<dt>Erreur</dt><dd>${esc(s.error)}</dd>` : "";
     const note = s.note ? `<p class="hint" style="margin:8px 0 0">${esc(s.note)}</p>` : "";
-    const wait = s.state === "starting" ? `<p class="hint" style="margin:8px 0 0">Démarrage de WhatsApp Web : le QR code s'affiche ici dans 20 secondes à 2 minutes. Patientez, ne relancez pas.</p>` : "";
+    const secs = s.since ? Math.max(0, Math.round((status.now - s.since) / 1000)) : 0;
+    const prog = s.progress ? " Avancement : " + esc(s.progress) + "." : "";
+    const wait = s.state === "starting" ? `<p class="hint" style="margin:8px 0 0">Démarrage de WhatsApp Web depuis ${secs} s : le QR code s'affiche ici dans 20 secondes à 2 minutes.${prog} Patientez, ne relancez pas.</p>`
+      : s.state === "authenticated" ? `<p class="hint" style="margin:8px 0 0">QR code scanné. WhatsApp charge vos conversations depuis ${secs} s (jusqu'à 2 minutes sur un petit serveur).${prog} Si ça dépasse, le programme relance tout seul.</p>` : "";
     const run = ["starting", "qr", "authenticated", "ready", "disconnected"].includes(s.state);
     const btns = (run
       ? `<button class="btn" data-sess="${s.name}" data-act="disconnect">${s.state === "ready" ? "Arrêter" : "Annuler / masquer le QR code"}</button>`

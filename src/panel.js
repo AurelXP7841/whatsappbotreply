@@ -154,7 +154,7 @@ function startPanel(ctx) {
       passwordMode: !!auth, defaultPassword: !!(auth && auth.isDefault()),
       sessions: ctx.getSessions().filter((s) => !(s.name === "perso" && cfg.metaAI.source === "business" && s.state === "idle")).map((s) => ({
         name: s.name, label: s.label, state: s.state, qr: s.state === "qr" ? s.qrDataUrl : null, account: s.account, error: s.lastError, browser: s.browser || "",
-        note: s.note || "", saved: typeof s.hasSaved === "function" ? !!s.hasSaved() : false,
+        note: s.note || "", progress: s.progress || "", since: s.since || 0, saved: typeof s.hasSaved === "function" ? !!s.hasSaved() : false,
       })),
       meta: {
         usable: !!(brain.engine && brain.engine.isUsable()),
