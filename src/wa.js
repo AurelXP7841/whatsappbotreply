@@ -163,7 +163,9 @@ class Session extends EventEmitter {
       require("qrcode").toDataURL(qr, { margin: 1, width: 320 }).then((u) => { this.qrDataUrl = u; }).catch(() => {});
     });
     c.on("loading_screen", (p, m) => { this.progress = p + "% " + m; this.log.info(tag + "chargement WhatsApp Web : " + p + "% " + m); });
-    c.on("authenticated", () => { clearTimeout(this.qrTimer); this.qrDataUrl = null; this.set("authenticated"); this.log.info(tag + "authentifie."); });
+    // WhatsApp Web re-emet "authenticated" (puis "ready") a chaque resynchronisation (petite coupure reseau, reveil du telephone...) :
+    // quand on est deja connecte, on l'ignore, sinon l'etat clignote sur "Authentifie" et les relances de secours s'enclenchent pour rien.
+    c.on("authenticated", () => { if (this.state === "ready") return; clearTimeout(this.qrTimer); this.qrDataUrl = null; this.set("authenticated"); this.log.info(tag + "authentifie."); });
     c.on("auth_failure", (m) => { this.lastError = String(m); this.set("error"); this.log.error(tag + "echec d'authentification : " + m); this.failover("echec d'authentification", 5000); });
     c.on("ready", () => {
       if (this.state === "ready") return;      // 2e "ready" (finalisation de secours puis bibliotheque) : deja traite

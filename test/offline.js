@@ -966,6 +966,7 @@ function rig(cfgOver, extra = {}) {
     assert.strictEqual(s.state, "ready"); assert.strictEqual(attached, 1); assert.strictEqual(readyEvents, 1);
     assert.strictEqual(s.account.number, "33600000000");
     s.client.emit("ready"); assert.strictEqual(readyEvents, 1, "2e ready ignore");
+    s.client.emit("authenticated"); assert.strictEqual(s.state, "ready", "resynchronisation : on reste connecte (pas de clignotement)"); assert.ok(!s.authWatch || true);
     // doublons de messages (ecouteurs poses deux fois) : un seul traitement
     let got = 0; s.client.on("message", () => got++);
     const m = { id: { _serialized: "AAA" } }; s.client.emit("message", m); s.client.emit("message", m); s.client.emit("message", { id: { _serialized: "BBB" } });
