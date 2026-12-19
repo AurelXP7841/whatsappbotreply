@@ -966,6 +966,10 @@ function rig(cfgOver, extra = {}) {
     assert.deepStrictEqual(calls, ["perso:connect", "business:disconnect", "business:reset"]);
     assert.strictEqual((await fetch(base + "/api/session/inconnu/connect", { method: "POST", headers: J, body: "{}" })).status, 404);
     assert.strictEqual((await fetch(base + "/api/session/business/connect")).status, 405);
+    b.screenshot = async () => Buffer.from("PNGDATA"); p2.screenshot = async () => { throw new Error("Le navigateur n'est pas demarre."); };
+    r = await fetch(base + "/api/session/business/screenshot"); assert.strictEqual(r.status, 200); assert.strictEqual(r.headers.get("content-type"), "image/png"); assert.strictEqual(await r.text(), "PNGDATA");
+    assert.strictEqual((await fetch(base + "/api/session/perso/screenshot")).status, 503);
+    assert.strictEqual((await fetch(base + "/api/session/inconnu/screenshot")).status, 404);
     assert.strictEqual((await fetch(base + "/api/session/business/connect", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" })).status, 403, "Content-Type exige");
     assert.strictEqual((await fetch(base + "/api/session/business/connect", { method: "POST", headers: Object.assign({ Origin: "http://evil.example" }, J), body: "{}" })).status, 403);
     panel.server.close();

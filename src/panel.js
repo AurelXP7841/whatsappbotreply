@@ -199,6 +199,18 @@ function startPanel(ctx) {
       }
       return fail(res, 404, "Route inconnue");
     }
+    {
+      const sm = /^\/api\/session\/([a-z]+)\/screenshot$/.exec(p);
+      if (sm && m === "GET") {
+        const s = ctx.getSessions().find((x) => x.name === sm[1]);
+        if (!s || typeof s.screenshot !== "function") return fail(res, 404, "Compte inconnu");
+        try {
+          const png = await s.screenshot();
+          res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-store" });
+          return res.end(png);
+        } catch (e) { return fail(res, 503, e.message); }
+      }
+    }
     // Connexion WhatsApp a la demande : afficher le QR code (connect), arreter (disconnect), effacer la session (reset)
     {
       const mm = /^\/api\/session\/([a-z]+)\/(connect|disconnect|reset)$/.exec(p);

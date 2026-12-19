@@ -406,7 +406,8 @@ function renderHome() {
     const wait = s.state === "starting" ? `<p class="hint" style="margin:8px 0 0">Démarrage de WhatsApp Web depuis ${secs} s : le QR code s'affiche ici dans 20 secondes à 2 minutes.${prog} Patientez, ne relancez pas.</p>`
       : s.state === "authenticated" ? `<p class="hint" style="margin:8px 0 0">QR code scanné. WhatsApp charge vos conversations depuis ${secs} s (jusqu'à 2 minutes sur un petit serveur).${prog} Si ça dépasse, le programme relance tout seul.</p>` : "";
     const run = ["starting", "qr", "authenticated", "ready", "disconnected"].includes(s.state);
-    const btns = (run
+    const shot = run && s.state !== "ready" ? `<a class="btn" href="/api/session/${s.name}/screenshot" target="_blank" rel="noopener" style="text-decoration:none">Voir l'écran du navigateur</a>` : "";
+    const btns = shot + (run
       ? `<button class="btn" data-sess="${s.name}" data-act="disconnect">${s.state === "ready" ? "Arrêter" : "Annuler / masquer le QR code"}</button>`
       : `<button class="btn primary" data-sess="${s.name}" data-act="connect">${s.saved ? "Connecter" : "Afficher le QR code"}</button>`)
       + (s.saved || s.state === "error" ? `<button class="btn danger" data-sess="${s.name}" data-act="reset">Effacer la session</button>` : "");
