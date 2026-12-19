@@ -90,6 +90,17 @@ class Session extends EventEmitter {
         args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--disable-extensions", "--mute-audio"],
       },
     });
+    // Anti-doublon : si la finalisation de secours (forceReady) rattache des ecouteurs deja poses, un meme message ne doit pas etre traite deux fois.
+    const rawEmit = this.client.emit.bind(this.client), seenMsg = new Map();
+    this.client.emit = (ev, ...args) => {
+      if ((ev === "message" || ev === "message_create") && args[0] && args[0].id && args[0].id._serialized) {
+        const k = ev + args[0].id._serialized, now = Date.now();
+        if (now - (seenMsg.get(k) || 0) < 60000) return false;
+        seenMsg.set(k, now);
+        if (seenMsg.size > 2000) for (const [kk, t] of seenMsg) if (now - t > 60000) seenMsg.delete(kk);
+      }
+      return rawEmit(ev, ...args);
+    };
     this.wire();
     ALL.push(this);
   }
@@ -97,13 +108,15 @@ class Session extends EventEmitter {
   set(state) {
     if (state !== this.state) { this.since = Date.now(); if (state !== "starting" && state !== "authenticated") this.progress = ""; }
     this.state = state;
-    clearTimeout(this.authWatch); if (state !== "authenticated") clearTimeout(this.diagTimer);
+    clearTimeout(this.authWatch); if (state !== "authenticated") { clearTimeout(this.diagTimer); clearTimeout(this.forceTimer); }
     if (state === "qr" || state === "authenticated" || state === "ready") { this.attemptOk = true; clearTimeout(this.watch); }
     if (state === "qr" || state === "ready") this.fails = 0;
     if (state === "authenticated") {
       // le QR est scanne mais WhatsApp ne devient jamais "pret" : on relance au lieu de rester bloque indefiniment
       clearTimeout(this.diagTimer);
-      this.diagTimer = setTimeout(() => { if (this.state === "authenticated") this.diagnose(); }, 45000);
+      clearTimeout(this.forceTimer);
+      this.forceTimer = setTimeout(() => { if (this.state === "authenticated") this.forceReady(); }, 25000);
+      this.diagTimer = setTimeout(() => { if (this.state === "authenticated") this.diagnose(); }, 60000);
       this.authWatch = setTimeout(() => { if (this.state === "authenticated" && this.wanted && !this.stopped) { this.lastError = "chargement trop long apres l'authentification"; this.failover("WhatsApp met trop de temps a charger vos conversations", 3000); } }, AUTH_TO_READY_MS);
     }
     this.emit("state", state);
@@ -153,6 +166,7 @@ class Session extends EventEmitter {
     c.on("authenticated", () => { clearTimeout(this.qrTimer); this.qrDataUrl = null; this.set("authenticated"); this.log.info(tag + "authentifie."); });
     c.on("auth_failure", (m) => { this.lastError = String(m); this.set("error"); this.log.error(tag + "echec d'authentification : " + m); this.failover("echec d'authentification", 5000); });
     c.on("ready", () => {
+      if (this.state === "ready") return;      // 2e "ready" (finalisation de secours puis bibliotheque) : deja traite
       clearTimeout(this.qrTimer);
       this.qrDataUrl = null; this.wasReady = true; this.note = ""; this.lastError = "";
       const wid = c.info && c.info.wid;
@@ -242,6 +256,52 @@ class Session extends EventEmitter {
       };
     }
     pg.on("pageerror", (e) => { if (this.state === "starting" || this.state === "authenticated") say("erreur de page", String(e && e.message || e).slice(0, 300)); });
+  }
+
+  // Finalisation de secours : WhatsApp Web est charge et synchronise mais la bibliotheque n'a jamais dit "pret"
+  // (une etape interne echoue en silence, souvent un module renomme par une mise a jour de WhatsApp Web).
+  // On refait les memes etapes une a une, en journalisant chacune, et en tolerant les modules manquants non essentiels.
+  async forceReady() {
+    if (this.forcing || this.state !== "authenticated" || !this.wanted) return;
+    this.forcing = true;
+    const c = this.client, pg = c.pupPage, tag = "[" + this.label + "] ";
+    const fail = (step, e) => { this.log.error(tag + "finalisation de secours, etape « " + step + " » : " + String(e && e.message || e).split("\n")[0].slice(0, 300)); return false; };
+    try {
+      this.log.warn(tag + "WhatsApp Web est charge mais la bibliotheque n'a pas confirme la connexion : finalisation de secours.");
+      const { LoadUtils } = require("whatsapp-web.js/src/util/Injected/Utils");
+      const ClientInfo = require("whatsapp-web.js/src/structures/ClientInfo");
+      const InterfaceController = require("whatsapp-web.js/src/util/InterfaceController");
+      await pg.evaluate(() => {      // require() tolerant : un module introuvable renvoie un faux objet au lieu de tout faire echouer
+        if (window.__tolReq) return;
+        const mk = () => new Proxy(function () {}, { get: (t, p) => (p === Symbol.toPrimitive ? () => "" : p === "then" ? undefined : mk()), apply: () => mk(), construct: () => mk(), set: () => true });
+        const orig = window.require; window.__missing = [];
+        window.require = function (n) { try { return orig.apply(this, arguments); } catch (e) { if (window.__missing.indexOf(n) < 0) window.__missing.push(n); return mk(); } };
+        window.__tolReq = true;
+      });
+      if (!(await pg.evaluate(() => typeof window.WWebJS !== "undefined"))) {
+        try { await pg.evaluate(LoadUtils); await pg.waitForFunction('typeof window.WWebJS !== "undefined"', { timeout: 20000 }); } catch (e) { return fail("outils du bot", e); }
+      }
+      let data;
+      try {
+        data = await pg.evaluate(() => {
+          const Conn = window.require("WAWebConnModel").Conn; let wid;
+          try { const U = window.require("WAWebUserPrefsMeUser"); wid = (U.getMaybeMePnUser && U.getMaybeMePnUser()) || (U.getMaybeMeLidUser && U.getMaybeMeLidUser()); } catch (e) { /* ignore */ }
+          return Object.assign({}, Conn.serialize(), { wid });
+        });
+      } catch (e) { return fail("informations du compte", e); }
+      c.info = new ClientInfo(c, data);
+      c.interface = new InterfaceController(c);
+      try { await c.attachEventListeners(); } catch (e) { return fail("ecouteurs de messages", e); }
+      const missing = await pg.evaluate(() => window.__missing || []).catch(() => []);
+      if (missing.length) this.log.warn(tag + "modules WhatsApp Web introuvables (ignores) : " + missing.join(", "));
+      const essential = missing.filter((m) => ["WAWebCollections", "WAWebSocketModel", "WAWebConnModel", "WAWebCmd"].includes(m));
+      if (essential.length) return fail("modules indispensables", new Error("manquants : " + essential.join(", ") + " (WhatsApp Web a change : mettre a jour whatsapp-web.js)"));
+      if (this.state !== "authenticated") return true;
+      this.log.info(tag + "finalisation de secours reussie.");
+      c.emit("ready");
+      return true;
+    } catch (e) { return fail("generale", e); }
+    finally { this.forcing = false; }
   }
 
   // Etat de la page quand on est bloque apres le scan : ecrit dans le journal (et visible via "Voir l'ecran du navigateur").

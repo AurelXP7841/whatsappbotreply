@@ -942,6 +942,43 @@ function rig(cfgOver, extra = {}) {
     assert.strictEqual(JSON.parse(fs.readFileSync(path.join(cout, "last.json"), "utf8")).action, "clean-reinstall");
   });
 
+  await test("WhatsApp : finalisation de secours quand la bibliotheque ne dit jamais \"pret\" + anti-doublon des messages", async () => {
+    const { Session } = require("../src/wa");
+    const logs = { info() {}, warn() {}, error(m) { logs.errs.push(m); }, errs: [] };
+    const s = new Session({ name: "business", label: "B", clientId: "fr", sessionsDir: path.join(TMP, "sess-fr"), browsers: ["/bin/true"], log: logs });
+    s.client.destroy = async () => {};
+    let attached = 0, readyEvents = 0;
+    s.client.attachEventListeners = async () => { attached++; };
+    s.client.pupPage = {
+      async evaluate(fn) {
+        const src = String(fn);
+        if (src.includes("__tolReq")) return undefined;
+        if (src.includes("__missing") && !src.includes("serialize")) return ["WAWebSyncGatingUtils"];
+        if (src.includes("serialize")) return { pushname: "Test", wid: { user: "33600000000", server: "c.us", _serialized: "33600000000@c.us" } };
+        if (src.includes("typeof window.WWebJS")) return true;
+        return undefined;
+      },
+      async waitForFunction() {},
+    };
+    s.on("ready", () => readyEvents++);
+    s.wanted = true; s.set("authenticated");
+    assert.strictEqual(await s.forceReady(), true);
+    assert.strictEqual(s.state, "ready"); assert.strictEqual(attached, 1); assert.strictEqual(readyEvents, 1);
+    assert.strictEqual(s.account.number, "33600000000");
+    s.client.emit("ready"); assert.strictEqual(readyEvents, 1, "2e ready ignore");
+    // doublons de messages (ecouteurs poses deux fois) : un seul traitement
+    let got = 0; s.client.on("message", () => got++);
+    const m = { id: { _serialized: "AAA" } }; s.client.emit("message", m); s.client.emit("message", m); s.client.emit("message", { id: { _serialized: "BBB" } });
+    assert.strictEqual(got, 2);
+    // etape qui echoue : pas de faux "pret"
+    const s2 = new Session({ name: "perso", label: "P", clientId: "fr2", sessionsDir: path.join(TMP, "sess-fr"), browsers: ["/bin/true"], log: logs });
+    s2.client.attachEventListeners = async () => { throw new Error("module casse"); };
+    s2.client.pupPage = s.client.pupPage; s2.wanted = true; s2.set("authenticated");
+    assert.strictEqual(await s2.forceReady(), false); assert.strictEqual(s2.state, "authenticated");
+    assert.ok(logs.errs.some((e) => e.includes("ecouteurs de messages") && e.includes("module casse")));
+    clearTimeout(s.authWatch); clearTimeout(s2.authWatch); clearTimeout(s2.forceTimer); clearTimeout(s2.diagTimer);
+  });
+
   await test("panneau : boutons Connecter / Arreter / Effacer par compte (routes /api/session/...)", async () => {
     const cfg0 = JSON.parse(JSON.stringify(cfgMod.get()));
     cfg0.panel.port = 3190 + Math.floor(Math.random() * 500);
