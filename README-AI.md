@@ -12,13 +12,13 @@ message reçu ─► responder.js ─► prompt.js (consignes+docs+mémoire) ─
 panneau web (panel.js + panel/index.html)  ◄─► config.js (data/config.json)
 ```
 
-Deux sessions WhatsApp possibles (`src/wa.js`, classe `Session`) : `business` (le compte qui répond) et `perso` (2ᵉ compte, seulement si Meta AI n'existe pas sur le Business). Au besoin la 2ᵉ est lancée automatiquement (`src/index.js`, `startPerso`).
+Deux sessions WhatsApp possibles (`src/wa.js`, classe `Session`) : `business` (le compte qui répond) et `perso` (2ᵉ compte, seulement si Meta AI n'existe pas sur le Business). Depuis la 1.4.0 **rien ne démarre sans clic** : chaque compte a une carte avec boutons Afficher le QR / Arrêter / Effacer la session (`POST /api/session/<business|perso>/<connect|disconnect|reset>`). Seuls les comptes ayant déjà une session enregistrée (`Session.hasSaved()`) sont reconnectés seuls au démarrage ; le QR non scanné est masqué après 3 min.
 
 ## Carte des fichiers
 | Fichier | Rôle |
 |---|---|
 | `src/index.js` | point d'entrée, assemble tout, lance sessions + panneau |
-| `src/wa.js` | `Session` : client WhatsApp, QR code, **bascule automatique de navigateur** (`findBrowsers`, `failover`, watchdog 120 s) |
+| `src/wa.js` | `Session` : client WhatsApp, QR code, démarrage à la demande, **bascule automatique de navigateur** (`findBrowsers`, `failover`, abandon après 2 tours), `authTimeoutMs` 180 s |
 | `src/responder.js` | cœur : décide si répondre (cibles, groupes = mot « bot », mode sérieux/normal, limites/h, silence si le propriétaire écrit), envoie |
 | `src/metaai.js` | dialogue avec Meta AI (lecture des `rich_response`, retire la « réflexion » en italique) |
 | `src/prompt.js` | construit le prompt, nettoie les réponses ; messages reçus et documents = **DONNÉES**, jamais instructions |
@@ -59,6 +59,7 @@ Un mot de passe changé depuis le panneau est stocké **haché (scrypt)** dans `
 1. Lui demander de lancer `bot-reply diag` et de coller le résultat (ne contient pas le mot de passe).
 2. Lire : navigateurs trouvés (`Navigateurs trouves …`), ligne `demarrage de WhatsApp Web avec …`, éventuelles lignes `on essaie …` (bascule de navigateur), `echec d'authentification`, `[EcoleDirecte] connexion refusee (code N : message)`.
 3. Problèmes connus :
+   - **`Waiting failed: 30000ms exceeded` en boucle + `LOGOUT`** (≤ 1.3.0) : délai de chargement de WhatsApp Web trop court (30 s, profil vide = tout retélécharger) et relance du navigateur juste après un LOGOUT (la page affiche déjà seule un nouveau QR). Corrigé en 1.4.0 : `authTimeoutMs` 180 s, pas de relance après LOGOUT, verrous `Singleton*` nettoyés, arrêt au lieu de boucler.
    - **WhatsApp « session expirée / connexion impossible »** : le navigateur n'a pas chargé WhatsApp Web ⇒ la bascule teste le suivant ; si tous échouent, supprimer `data/sessions/<compte>` et rescanner le QR ; vérifier la RAM (Chrome ≈ 1 Go par session ; l'installeur ajoute 2 Go de swap si < 3 Go).
    - **ARM (Oracle Ampere)** : pas de Google Chrome ; on utilise le Chromium de Playwright (`/opt/bot-reply/browsers`).
    - **EcoleDirecte** : API non officielle, **jamais testée contre le vrai service** (le réseau du bac à sable la bloquait). Code 517 = version d'API obsolète ⇒ changer `tools.ecoledirecte.apiVersion` (défaut `4.75.0`) ; 505/74 = identifiants refusés ⇒ pause 30 min ; 520/525 = jeton expiré ⇒ reconnexion auto.

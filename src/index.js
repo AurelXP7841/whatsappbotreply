@@ -45,27 +45,22 @@ sessions.push(biz);
 // ---- Meta AI : sur le compte Business si Meta AI y existe, sinon sur un 2e compte WhatsApp ("perso") ----
 const brain = { engine: null, where: null, note: "" };
 const bizEngine = new MetaAI(biz.client, { log, getOpts: metaOpts, debugDir: cfgMod.paths.data, botId: cfg.metaAI.botId });
-let perso = null;
-let persoEngine = null;
-
-function startPerso() {
-  if (perso) return;
-  perso = new Session({ name: "perso", label: "WhatsApp Meta AI (2e compte)", clientId: "perso", sessionsDir: cfgMod.paths.sessions, browsers, log });
-  sessions.push(perso);
-  persoEngine = new MetaAI(perso.client, { log, getOpts: metaOpts, debugDir: cfgMod.paths.data, botId: cfg.metaAI.botId });
-  perso.on("ready", async () => {
-    const ok = await persoEngine.init();
-    if (ok) {
-      brain.engine = persoEngine; brain.where = "perso"; brain.note = "";
-      log.info("Meta AI pret sur le 2e compte WhatsApp. === PRET ===");
-    } else {
-      brain.note = "Meta AI introuvable sur le 2e compte : envoyez-lui un message depuis ce telephone, puis relancez.";
-      log.error(brain.note);
-    }
-  });
-  perso.on("lost", () => { persoEngine.ready = false; if (brain.engine === persoEngine) brain.engine = null; });
-  perso.start();
-}
+// Le 2e compte existe toujours dans le panneau (carte + bouton QR), mais ne demarre que sur demande
+// (ou tout seul s'il a deja une session enregistree et que Meta AI doit passer par lui).
+const perso = new Session({ name: "perso", label: "WhatsApp Meta AI (2e compte)", clientId: "perso", sessionsDir: cfgMod.paths.sessions, browsers, log });
+sessions.push(perso);
+const persoEngine = new MetaAI(perso.client, { log, getOpts: metaOpts, debugDir: cfgMod.paths.data, botId: cfg.metaAI.botId });
+perso.on("ready", async () => {
+  const ok = await persoEngine.init();
+  if (ok) {
+    brain.engine = persoEngine; brain.where = "perso"; brain.note = "";
+    log.info("Meta AI pret sur le 2e compte WhatsApp. === PRET ===");
+  } else {
+    brain.note = "Meta AI introuvable sur le 2e compte : envoyez-lui un message depuis ce telephone, puis cliquez sur Arreter puis sur Connecter (carte du 2e compte).";
+    log.error(brain.note);
+  }
+});
+perso.on("lost", () => { persoEngine.ready = false; if (brain.engine === persoEngine) brain.engine = null; });
 
 const memory = new Memory(require("path").join(cfgMod.paths.data, "memory.json"), log, cfgMod.get);
 const ed = new EcoleDirecte({ getCfg: cfgMod.get, log, stateFile: require("path").join(cfgMod.paths.data, "ecoledirecte.json") });
@@ -76,7 +71,10 @@ responder.attach(biz.client);
 biz.on("ready", async () => {
   await responder.onReady();
   const source = cfgMod.get().metaAI.source;
-  if (source === "perso") { startPerso(); return; }
+  if (source === "perso") {
+    if (perso.state !== "ready") brain.note = "Meta AI passe par le 2e compte : cliquez sur le bouton de la carte « WhatsApp Meta AI (2e compte) » pour le connecter.";
+    return;
+  }
   const ok = await bizEngine.init();
   if (ok) {
     brain.engine = bizEngine; brain.where = "business"; brain.note = "";
@@ -88,8 +86,10 @@ biz.on("ready", async () => {
     log.error(brain.note);
     return;
   }
-  log.warn("Meta AI introuvable sur le compte Business : demarrage d'un 2e compte WhatsApp pour Meta AI (scannez son QR code dans le panneau).");
-  startPerso();
+  if (perso.state === "ready") return;     // le 2e compte est deja la
+  brain.note = "Meta AI introuvable sur le compte Business : cliquez sur le bouton de la carte « WhatsApp Meta AI (2e compte) » (panneau > Accueil) pour afficher son QR code.";
+  log.warn(brain.note);
+  if (perso.hasSaved()) perso.connect();
 });
 biz.on("lost", () => { bizEngine.ready = false; if (brain.engine === bizEngine) brain.engine = null; });
 
@@ -114,7 +114,10 @@ panel.on("listening", (port) => {
       else spawn(process.platform === "darwin" ? "open" : "xdg-open", [url], { detached: true, stdio: "ignore" }).unref();
     } catch (e) { /* ignore */ }
   }
-  biz.start();
+  // Pas de QR code automatique : on ne reconnecte seul que les comptes deja enregistres. Sinon, bouton dans le panneau.
+  const src = cfgMod.get().metaAI.source;
+  if (biz.hasSaved()) biz.connect(); else log.info("WhatsApp Business : pas encore de session. Ouvrez le panneau et cliquez sur « Afficher le QR code ».");
+  if (src !== "business" && perso.hasSaved()) perso.connect();
 });
 panel.on("port-busy", (port) => {
   log.error("Le port " + port + " du panneau est deja utilise : bot-reply est peut-etre deja lance ? (changez le port dans data/config.json si besoin)");

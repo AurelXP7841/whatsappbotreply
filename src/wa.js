@@ -50,8 +50,13 @@ function findBrowsers(custom) {
 function findChrome(custom) { return findBrowsers(custom)[0] || null; }
 const nameOf = (p) => String(p);
 
+const START_WAIT_MS = 180000;     // WhatsApp Web peut etre lent (serveur modeste, profil vide = tout retelecharger) : 3 min avant d'abandonner (la bibliotheque n'en laisse que 30 s par defaut)
+const QR_VISIBLE_MS = 180000;     // un QR code non scanne est masque (navigateur arrete) apres 3 min : on le reaffiche d'un clic
+
 class Session extends EventEmitter {
-  // opts : { name, label, clientId, sessionsDir, chromePath, log }
+  // opts : { name, label, clientId, sessionsDir, browsers, chromePath, log }
+  // Demarrage A LA DEMANDE : rien ne se lance tant que connect() n'est pas appele (bouton du panneau),
+  // sauf si une session est deja enregistree (hasSaved()), que index.js reconnecte seul au demarrage.
   constructor(opts) {
     super();
     this.name = opts.name;
@@ -61,16 +66,24 @@ class Session extends EventEmitter {
     this.qrDataUrl = null;
     this.account = null;            // { number, name }
     this.lastError = "";
-    this.stopped = false;
+    this.note = "";                 // message d'information (pas une erreur) affiche dans le panneau
+    this.stopped = false;           // arret definitif du programme
+    this.wanted = false;            // l'utilisateur (ou une session enregistree) veut cette connexion
+    this.wasReady = false;
     this.browsers = (opts.browsers && opts.browsers.length) ? opts.browsers : [opts.chromePath].filter(Boolean);
     this.bi = 0;                    // navigateur en cours d'essai
     this.fails = 0;                 // echecs de demarrage d'affilee
     this.attemptOk = false;         // le QR ou la session a ete atteint pendant cet essai
+    this.dir = path.join(path.resolve(opts.sessionsDir), "session-" + opts.clientId);
 
     const { Client, LocalAuth } = require("whatsapp-web.js");
     this.client = new Client({
       authStrategy: new LocalAuth({ clientId: opts.clientId, dataPath: opts.sessionsDir }),
-      puppeteer: { executablePath: this.browsers[0], headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] },
+      authTimeoutMs: START_WAIT_MS,
+      puppeteer: {
+        executablePath: this.browsers[0], headless: true, protocolTimeout: 240000,
+        args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run", "--disable-extensions", "--mute-audio"],
+      },
     });
     this.wire();
   }
@@ -83,9 +96,13 @@ class Session extends EventEmitter {
 
   get browser() { return this.browsers[this.bi] || null; }
 
+  // Une session WhatsApp est-elle deja enregistree (appareil deja connecte une fois) ?
+  hasSaved() { try { return fs.existsSync(path.join(this.dir, "Default")); } catch (e) { return false; } }
+
   // Echec de demarrage : on passe au navigateur suivant (Chrome -> Chromium -> Edge ...) puis on relance.
   failover(why, delay) {
     clearTimeout(this.watch);
+    if (this.stopped || !this.wanted) return;
     this.fails++;
     const old = this.browser;
     if (this.browsers.length > 1) {
@@ -93,6 +110,11 @@ class Session extends EventEmitter {
       this.client.options.puppeteer.executablePath = this.browser;
       this.log.warn("[" + this.label + "] " + why + " avec " + nameOf(old) + " : on essaie " + nameOf(this.browser) + " (" + this.browser + ")");
     } else this.log.warn("[" + this.label + "] " + why + " (un seul navigateur trouve : " + old + ")");
+    // apres 2 tours complets sans succes on s'arrete au lieu de boucler : l'utilisateur relance d'un clic
+    if (this.fails >= Math.max(2, this.browsers.length * 2)) {
+      this.giveUp("Impossible de charger WhatsApp Web (" + why + "). Verifiez la connexion internet et la memoire du serveur, puis cliquez sur le bouton pour reessayer.");
+      return;
+    }
     this.restart(delay || 5000);
   }
 
@@ -100,16 +122,24 @@ class Session extends EventEmitter {
     const c = this.client;
     const tag = "[" + this.label + "] ";
     c.on("qr", (qr) => {
+      const first = this.state !== "qr";
       this.set("qr");
-      this.log.info(tag + "QR code a scanner (WhatsApp > Appareils connectes > Connecter un appareil). Il est aussi affiche dans le panneau.");
-      try { require("qrcode-terminal").generate(qr, { small: true }); } catch (e) { /* ignore */ }
+      this.note = "";
+      if (first) {
+        this.log.info(tag + "QR code a scanner (WhatsApp > Appareils connectes > Connecter un appareil). Il est affiche dans le panneau.");
+        try { require("qrcode-terminal").generate(qr, { small: true }); } catch (e) { /* ignore */ }
+        // QR non scanne apres 3 min : on arrete le navigateur (economie de memoire), un clic le reaffiche
+        clearTimeout(this.qrTimer);
+        this.qrTimer = setTimeout(() => { if (this.state === "qr") this.disconnect("QR code expire (non scanne). Cliquez pour en afficher un nouveau."); }, QR_VISIBLE_MS);
+      }
       require("qrcode").toDataURL(qr, { margin: 1, width: 320 }).then((u) => { this.qrDataUrl = u; }).catch(() => {});
     });
     c.on("loading_screen", (p, m) => this.log.info(tag + "chargement WhatsApp Web : " + p + "% " + m));
-    c.on("authenticated", () => { this.qrDataUrl = null; this.set("authenticated"); this.log.info(tag + "authentifie."); });
+    c.on("authenticated", () => { clearTimeout(this.qrTimer); this.qrDataUrl = null; this.set("authenticated"); this.log.info(tag + "authentifie."); });
     c.on("auth_failure", (m) => { this.lastError = String(m); this.set("error"); this.log.error(tag + "echec d'authentification : " + m); this.failover("echec d'authentification", 5000); });
     c.on("ready", () => {
-      this.qrDataUrl = null;
+      clearTimeout(this.qrTimer);
+      this.qrDataUrl = null; this.wasReady = true; this.note = ""; this.lastError = "";
       const wid = c.info && c.info.wid;
       this.account = { number: wid ? wid.user : "", name: (c.info && c.info.pushname) || "" };
       this.set("ready");
@@ -117,23 +147,87 @@ class Session extends EventEmitter {
       this.emit("ready");
     });
     c.on("disconnected", (reason) => {
-      this.set("disconnected");
       this.log.error(tag + "deconnecte : " + reason);
       this.emit("lost");
+      if (String(reason) === "LOGOUT") {
+        // WhatsApp Web se reinitialise TOUT SEUL apres un LOGOUT (profil efface, nouveau QR dans la meme page) :
+        // ne surtout pas relancer le navigateur par-dessus (c'etait la cause de la boucle de redemarrages).
+        this.qrDataUrl = null;
+        if (this.wasReady) {
+          // l'appareil a ete deconnecte depuis le telephone : on s'arrete, le QR se redemande d'un clic
+          this.wasReady = false; this.account = null;
+          setTimeout(() => this.disconnect("Appareil deconnecte depuis le telephone. Cliquez pour afficher un nouveau QR code."), 4000);
+        } else {
+          // pendant le jumelage : la page affiche un nouveau QR dans quelques secondes
+          this.set("starting");
+          this.note = "Le telephone a interrompu la connexion : un nouveau QR code arrive, rescannez-le.";
+        }
+        return;
+      }
+      this.set("disconnected");
+      if (!this.wanted) return;
       if (this.attemptOk) this.restart(15000); else this.failover("deconnecte avant la connexion", 5000);
     });
   }
 
+  // Bouton "Afficher le QR code / Connecter" du panneau.
+  connect() {
+    if (this.stopped) return false;
+    if (["starting", "qr", "authenticated", "ready"].includes(this.state) && this.wanted) return false;   // deja en cours
+    this.wanted = true; this.fails = 0; this.lastError = ""; this.note = "";
+    this.restart(0);
+    return true;
+  }
+
+  // Bouton "Arreter" : coupe le navigateur, garde la session enregistree.
+  async disconnect(note) {
+    this.wanted = false; this.wasReady = false;
+    clearTimeout(this.watch); clearTimeout(this.qrTimer);
+    await this.closeBrowser();
+    this.qrDataUrl = null; this.account = null; this.lastError = ""; this.note = note || "";
+    this.set("idle");
+    this.emit("lost");
+  }
+
+  // Bouton "Reinitialiser" : arrete et efface la session enregistree (il faudra rescanner un QR code).
+  async reset() {
+    await this.disconnect("Session effacee. Cliquez pour afficher un nouveau QR code.");
+    try { fs.rmSync(this.dir, { recursive: true, force: true, maxRetries: 4 }); } catch (e) { this.lastError = "impossible d'effacer la session : " + e.message; this.log.error("[" + this.label + "] " + this.lastError); }
+    this.log.info("[" + this.label + "] session enregistree effacee.");
+  }
+
+  giveUp(msg) {
+    this.wanted = false; this.lastError = msg; this.qrDataUrl = null;
+    this.log.error("[" + this.label + "] " + msg);
+    this.set("error");
+    this.closeBrowser();
+  }
+
+  // Ferme le navigateur pour de bon (destroy, puis kill si ca traine).
+  async closeBrowser() {
+    const proc = this.client.pupBrowser && this.client.pupBrowser.process && this.client.pupBrowser.process();
+    try { await Promise.race([this.client.destroy(), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* ignore */ }
+    try { if (proc && proc.exitCode === null) proc.kill("SIGKILL"); } catch (e) { /* ignore */ }
+    this.client.lastLoggedOut = false;
+  }
+
+  // Verrous laisses par un Chrome tue brutalement : sinon le navigateur croit que le profil est utilise.
+  cleanLocks() {
+    for (const f of ["SingletonLock", "SingletonCookie", "SingletonSocket"]) { try { fs.rmSync(path.join(this.dir, f), { force: true }); } catch (e) { /* ignore */ } }
+  }
+
   start() {
-    if (this.stopped) return;
+    if (this.stopped || !this.wanted) return;
     if (!this.browser) { this.lastError = "aucun navigateur trouve"; this.set("error"); this.log.error("[" + this.label + "] aucun navigateur (Chrome, Chromium, Edge...) trouve."); return; }
     this.attemptOk = false;
+    this.cleanLocks();
     this.set("starting");
-    this.log.info("[" + this.label + "] demarrage de WhatsApp Web avec " + nameOf(this.browser) + " (20-30 secondes)...");
+    this.log.info("[" + this.label + "] demarrage de WhatsApp Web avec " + nameOf(this.browser) + " (20 secondes a 2 minutes)...");
     clearTimeout(this.watch);
-    // ni QR code ni session apres 2 minutes : ce navigateur ne charge pas WhatsApp Web -> suivant
-    this.watch = setTimeout(() => { if (!this.attemptOk && !this.stopped) { this.lastError = "delai depasse"; this.failover("WhatsApp Web ne s'affiche pas (delai depasse)", 1000); } }, 120000);
+    // ni QR code ni session apres 4 minutes : ce navigateur ne charge pas WhatsApp Web -> suivant
+    this.watch = setTimeout(() => { if (!this.attemptOk && !this.stopped && this.wanted) { this.lastError = "delai depasse"; this.failover("WhatsApp Web ne s'affiche pas (delai depasse)", 1000); } }, START_WAIT_MS + 60000);
     this.client.initialize().catch((err) => {
+      if (!this.wanted || this.stopped) return;      // arret demande pendant le demarrage : pas une erreur
       this.lastError = err && err.message || String(err);
       this.set("error");
       this.log.error("[" + this.label + "] erreur au demarrage : " + this.lastError);
@@ -145,15 +239,15 @@ class Session extends EventEmitter {
     if (this.stopped || this.restarting) return;
     this.restarting = true;
     setTimeout(async () => {
-      try { await this.client.destroy(); } catch (e) { /* ignore */ }
+      try { await this.closeBrowser(); } catch (e) { /* ignore */ }
       this.restarting = false;
       this.start();
     }, delay);
   }
 
   async stop() {
-    this.stopped = true; clearTimeout(this.watch);
-    try { await Promise.race([this.client.destroy(), new Promise((r) => setTimeout(r, 6000))]); } catch (e) { /* ignore */ }
+    this.stopped = true; this.wanted = false; clearTimeout(this.watch); clearTimeout(this.qrTimer);
+    await this.closeBrowser();
   }
 }
 

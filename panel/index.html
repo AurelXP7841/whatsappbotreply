@@ -129,7 +129,7 @@ textarea.mono{font:12px/1.5 ui-monospace,Consolas,monospace;min-height:200px}
   <div class="card" style="margin-top:14px">
     <h3>Pour démarrer</h3>
     <ol class="steps">
-      <li>Scannez le QR code avec le téléphone de la ligne fixe (WhatsApp Business &gt; Réglages &gt; Appareils connectés).</li>
+      <li>Cliquez sur <b>Afficher le QR code</b> (carte WhatsApp Business ci-dessus) puis scannez-le avec le téléphone de la ligne fixe (WhatsApp Business &gt; Réglages &gt; Appareils connectés). Le QR code ne s'affiche que sur votre demande ; si Meta AI est sur un 2e compte, faites pareil sur sa carte.</li>
       <li>Onglet <b>Conversations</b> : choisissez les groupes et contacts à qui le bot répond.</li>
       <li>Onglet <b>Instructions</b> : écrivez les consignes (ou faites-les générer par Meta AI), ajoutez des <b>Documents</b>.</li>
       <li>Onglet <b>Tester</b> : vérifiez les réponses sans rien envoyer sur WhatsApp.</li>
@@ -376,7 +376,7 @@ $("#tabs").addEventListener("click", (e) => {
 
 /* ---------- en-tete + accueil ---------- */
 const STATE = {
-  idle: ["Arrêté", ""], starting: ["Démarrage…", "warn"], qr: ["QR code à scanner", "warn"], authenticated: ["Authentifié, chargement…", "warn"],
+  idle: ["Non connecté", ""], starting: ["Démarrage…", "warn"], qr: ["QR code à scanner", "warn"], authenticated: ["Authentifié, chargement…", "warn"],
   ready: ["Connecté", "ok"], disconnected: ["Déconnecté, reconnexion…", "bad"], error: ["Erreur", "bad"],
 };
 const pill = (txt, cls) => `<span class="pill ${cls || ""}">${esc(txt)}</span>`;
@@ -397,9 +397,17 @@ function renderHome() {
   $("#sessions").innerHTML = status.sessions.map((s) => {
     const [t, c] = STATE[s.state] || ["?", ""];
     const acc = s.account && s.account.number ? `<dt>Compte</dt><dd>${esc(s.account.name || "—")} · +${esc(s.account.number)}</dd>` : "";
-    const qr = s.qr ? `<div><b>Scannez ce QR code</b> avec le téléphone concerné : WhatsApp (Business) &gt; Réglages &gt; Appareils connectés &gt; Connecter un appareil.<img class="qr" alt="QR code" src="${s.qr}"></div>` : "";
-    const err = s.error && (s.state === "error") ? `<dt>Erreur</dt><dd>${esc(s.error)}</dd>` : "";
-    return `<div class="card"><div class="row"><h3 style="margin:0">${esc(s.label)}</h3>${pill(t, c)}</div><dl class="kv" style="margin:10px 0 0">${acc}${err}</dl>${qr}</div>`;
+    const who = s.name === "perso" ? "le téléphone du 2e compte (celui où Meta AI fonctionne)" : "le téléphone de la ligne fixe (WhatsApp Business)";
+    const qr = s.qr ? `<div><b>Scannez ce QR code</b> avec ${who} : WhatsApp &gt; Réglages &gt; Appareils connectés &gt; Connecter un appareil. Il se renouvelle tout seul et disparaît au bout de 3 minutes.<img class="qr" alt="QR code" src="${s.qr}"></div>` : "";
+    const err = s.error && (s.state === "error" || s.state === "idle") ? `<dt>Erreur</dt><dd>${esc(s.error)}</dd>` : "";
+    const note = s.note ? `<p class="hint" style="margin:8px 0 0">${esc(s.note)}</p>` : "";
+    const wait = s.state === "starting" ? `<p class="hint" style="margin:8px 0 0">Démarrage de WhatsApp Web : le QR code s'affiche ici dans 20 secondes à 2 minutes. Patientez, ne relancez pas.</p>` : "";
+    const run = ["starting", "qr", "authenticated", "ready", "disconnected"].includes(s.state);
+    const btns = (run
+      ? `<button class="btn" data-sess="${s.name}" data-act="disconnect">${s.state === "ready" ? "Arrêter" : "Annuler / masquer le QR code"}</button>`
+      : `<button class="btn primary" data-sess="${s.name}" data-act="connect">${s.saved ? "Connecter" : "Afficher le QR code"}</button>`)
+      + (s.saved || s.state === "error" ? `<button class="btn danger" data-sess="${s.name}" data-act="reset">Effacer la session</button>` : "");
+    return `<div class="card"><div class="row"><h3 style="margin:0">${esc(s.label)}</h3>${pill(t, c)}</div><dl class="kv" style="margin:10px 0 0">${acc}${err}</dl>${note}${wait}${qr}<div class="row" style="margin-top:10px;gap:8px">${btns}</div></div>`;
   }).join("") + `<div class="card"><div class="row"><h3 style="margin:0">Meta AI (le « cerveau »)</h3>${pill(status.meta.usable ? "Prêt" : "En attente", status.meta.usable ? "ok" : "warn")}</div>
     <p class="hint" style="margin-top:8px">${status.meta.usable ? "Utilisé via le " + (status.meta.where === "business" ? "compte Business." : "2e compte WhatsApp.") : esc(status.meta.note || "Se connecte automatiquement une fois WhatsApp connecté.")}</p></div>`;
   const s = status.stats;
@@ -408,6 +416,17 @@ function renderHome() {
     [status.targets, "conversation(s) active(s)"], [s.errors, "erreur(s)"],
   ].map(([n, l]) => `<div class="card" style="margin:0"><div class="stat">${n}<small>${l}</small></div></div>`).join("");
 }
+
+$("#sessions").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-sess]");
+  if (!b) return;
+  const { sess, act } = b.dataset;
+  if (act === "reset" && !confirm("Effacer la session WhatsApp enregistrée ? Il faudra scanner un nouveau QR code.")) return;
+  if (act === "disconnect" && b.textContent === "Arrêter" && !confirm("Arrêter cette connexion WhatsApp ? Le bot ne répondra plus tant qu'elle n'est pas relancée.")) return;
+  b.disabled = true;
+  try { status = await api("/api/session/" + sess + "/" + act, "POST", {}); renderHeader(); renderHome(); }
+  catch (er) { toast(er.message || "Action impossible", true); b.disabled = false; }
+});
 
 async function pollStatus() {
   try { status = await api("/api/status"); if (status.defaultPassword && !window.__pwNag) { window.__pwNag = 1; toast("Changez le mot de passe par défaut : Réglages > Mot de passe du panneau", true); } renderHeader(); renderPw(); if (tab === "home") renderHome(); } catch (e) { /* serveur arrete */ }

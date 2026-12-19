@@ -862,6 +862,78 @@ function rig(cfgOver, extra = {}) {
     panel.server.close();
   });
 
+  await test("WhatsApp a la demande : pas de QR tout seul, LOGOUT sans redemarrage, bouton connecter/arreter/effacer", async () => {
+    const { Session } = require("../src/wa");
+    const sdir = path.join(TMP, "sess-wa");
+    const logs = { info() {}, warn() {}, error() {} };
+    const s = new Session({ name: "business", label: "B", clientId: "t1", sessionsDir: sdir, browsers: ["/bin/true"], log: logs });
+    let inits = 0, destroys = 0;
+    s.client.initialize = async () => { inits++; };
+    s.client.destroy = async () => { destroys++; };
+    assert.strictEqual(s.state, "idle"); assert.strictEqual(inits, 0, "rien ne demarre sans clic");
+    assert.strictEqual(s.hasSaved(), false);
+    assert.strictEqual(s.client.options.authTimeoutMs, 180000, "delai de chargement allonge (30 s par defaut = echecs en boucle)");
+    assert.strictEqual(s.connect(), true);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.strictEqual(inits, 1); assert.strictEqual(s.state, "starting");
+    assert.strictEqual(s.connect(), false, "2e clic pendant le demarrage = ignore");
+    // verrou laisse par un Chrome tue : nettoye avant le demarrage
+    fs.mkdirSync(s.dir, { recursive: true }); fs.writeFileSync(path.join(s.dir, "SingletonLock"), "x");
+    s.client.emit("qr", "2@abc");
+    assert.strictEqual(s.state, "qr");
+    // LOGOUT pendant le jumelage : AUCUN redemarrage du navigateur (la page affiche seule un nouveau QR)
+    const before = { inits, destroys };
+    s.client.emit("disconnected", "LOGOUT");
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepStrictEqual({ inits, destroys }, before, "pas de relance apres LOGOUT");
+    assert.strictEqual(s.state, "starting");
+    s.client.emit("qr", "2@def"); assert.strictEqual(s.state, "qr");
+    // connecte puis arret volontaire : session gardee, plus de relance
+    s.client.emit("ready"); assert.strictEqual(s.state, "ready");
+    await s.disconnect(); assert.strictEqual(s.state, "idle"); assert.strictEqual(s.wanted, false);
+    s.client.emit("disconnected", "NAVIGATION"); await new Promise((r) => setTimeout(r, 50));
+    assert.strictEqual(inits, 1, "pas de reconnexion automatique apres un arret demande");
+    fs.mkdirSync(path.join(s.dir, "Default"), { recursive: true });
+    assert.strictEqual(s.hasSaved(), true);
+    await s.reset(); assert.strictEqual(s.hasSaved(), false); assert.strictEqual(fs.existsSync(s.dir), false);
+    assert.ok(s.note.includes("effacee"));
+    // appareil deconnecte depuis le telephone apres avoir ete connecte : on s'arrete, QR au prochain clic
+    s.connect(); await new Promise((r) => setTimeout(r, 60)); s.client.emit("ready");
+    s.client.emit("disconnected", "LOGOUT");
+    await new Promise((r) => setTimeout(r, 4300));
+    assert.strictEqual(s.state, "idle"); assert.ok(s.note.includes("telephone"));
+    await s.stop();
+  });
+
+  await test("panneau : boutons Connecter / Arreter / Effacer par compte (routes /api/session/...)", async () => {
+    const cfg0 = JSON.parse(JSON.stringify(cfgMod.get()));
+    cfg0.panel.port = 3190 + Math.floor(Math.random() * 500);
+    cfgMod.update(cfg0);
+    const port = cfgMod.get().panel.port;
+    const calls = [];
+    const mk = (name) => ({ name, label: name, state: "idle", qrDataUrl: null, account: null, note: "", hasSaved: () => name === "business",
+      connect() { calls.push(name + ":connect"); this.state = "starting"; return true; }, async disconnect() { calls.push(name + ":disconnect"); this.state = "idle"; }, async reset() { calls.push(name + ":reset"); } });
+    const b = mk("business"), p2 = mk("perso");
+    const meta = new FakeMeta();
+    const docs = new Docs(cfgMod.paths.docs, log);
+    const responder = new Responder({ getConfig: cfgMod.get, log, docs, getMeta: () => meta });
+    const panel = startPanel({ cfgMod, log, docs, responder, memory: new Memory(path.join(TMP, "mem-sess.json"), log), ed: null, getSessions: () => [b, p2], getBrain: () => ({ engine: meta, where: "business", note: "" }), getBizClient: () => ({}), getBizSession: () => b });
+    await new Promise((r) => panel.on("listening", r));
+    const base = "http://127.0.0.1:" + port, J = { "Content-Type": "application/json" };
+    let r = await fetch(base + "/api/session/perso/connect", { method: "POST", headers: J, body: "{}" });
+    assert.strictEqual(r.status, 200); const j = await r.json();
+    assert.deepStrictEqual(calls, ["perso:connect"]); assert.strictEqual(j.sessions.find((x) => x.name === "perso").state, "starting");
+    assert.strictEqual(j.sessions.find((x) => x.name === "business").saved, true);
+    await fetch(base + "/api/session/business/disconnect", { method: "POST", headers: J, body: "{}" });
+    await fetch(base + "/api/session/business/reset", { method: "POST", headers: J, body: "{}" });
+    assert.deepStrictEqual(calls, ["perso:connect", "business:disconnect", "business:reset"]);
+    assert.strictEqual((await fetch(base + "/api/session/inconnu/connect", { method: "POST", headers: J, body: "{}" })).status, 404);
+    assert.strictEqual((await fetch(base + "/api/session/business/connect")).status, 405);
+    assert.strictEqual((await fetch(base + "/api/session/business/connect", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" })).status, 403, "Content-Type exige");
+    assert.strictEqual((await fetch(base + "/api/session/business/connect", { method: "POST", headers: Object.assign({ Origin: "http://evil.example" }, J), body: "{}" })).status, 403);
+    panel.server.close();
+  });
+
   console.log("\n" + passed + " tests reussis" + (process.exitCode ? " - ECHECS ci-dessus" : ""));
   fs.rmSync(TMP, { recursive: true, force: true });
   process.exit(process.exitCode || 0);

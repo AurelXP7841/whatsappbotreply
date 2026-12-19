@@ -152,8 +152,9 @@ function startPanel(ctx) {
       enabled: cfg.enabled,
       version: require("../package.json").version,
       passwordMode: !!auth, defaultPassword: !!(auth && auth.isDefault()),
-      sessions: ctx.getSessions().map((s) => ({
+      sessions: ctx.getSessions().filter((s) => !(s.name === "perso" && cfg.metaAI.source === "business" && s.state === "idle")).map((s) => ({
         name: s.name, label: s.label, state: s.state, qr: s.state === "qr" ? s.qrDataUrl : null, account: s.account, error: s.lastError, browser: s.browser || "",
+        note: s.note || "", saved: typeof s.hasSaved === "function" ? !!s.hasSaved() : false,
       })),
       meta: {
         usable: !!(brain.engine && brain.engine.isUsable()),
@@ -197,6 +198,18 @@ function startPanel(ctx) {
         return sendJson(res, 200, await system.act(String(body.action || "")));
       }
       return fail(res, 404, "Route inconnue");
+    }
+    // Connexion WhatsApp a la demande : afficher le QR code (connect), arreter (disconnect), effacer la session (reset)
+    {
+      const mm = /^\/api\/session\/([a-z]+)\/(connect|disconnect|reset)$/.exec(p);
+      if (mm) {
+        if (m !== "POST") return fail(res, 405, "Methode non autorisee");
+        const s = ctx.getSessions().find((x) => x.name === mm[1]);
+        if (!s || typeof s[mm[2]] !== "function") return fail(res, 404, "Compte inconnu");
+        log.info("[panneau] " + s.label + " : " + ({ connect: "connexion / QR code demandes", disconnect: "arret demande", reset: "effacement de la session demande" })[mm[2]]);
+        if (mm[2] === "connect") s.connect(); else await s[mm[2]]();
+        return sendJson(res, 200, status());
+      }
     }
     if (m === "GET" && p === "/api/status") return sendJson(res, 200, status());
     if (m === "GET" && p === "/api/config") return sendJson(res, 200, redact(cfgMod.get()));

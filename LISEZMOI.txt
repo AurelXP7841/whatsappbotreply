@@ -18,16 +18,20 @@ INSTALLATION (une fois)
 1. Installez Node.js LTS (nodejs.org) et Google Chrome.
 2. Double-cliquez sur start-bot-reply.bat. Il demande les droits administrateur (acceptez),
    installe les dependances tout seul, puis ouvre le panneau dans votre navigateur.
-3. Sur le panneau (onglet Accueil), scannez le QR code avec le telephone de la ligne fixe :
+3. Sur le panneau (onglet Accueil), cliquez sur "Afficher le QR code" (carte WhatsApp Business), puis scannez-le
+   avec le telephone de la ligne fixe :
    WhatsApp Business > Reglages > Appareils connectes > Connecter un appareil.
-   La session est ensuite gardee : le scan n'est a refaire qu'en cas de deconnexion.
+   Le QR code n'apparait QUE quand vous cliquez (rien d'automatique) ; non scanne, il disparait apres 3 minutes.
+   La session est ensuite gardee et reconnectee toute seule au demarrage. Boutons de chaque carte :
+   Afficher le QR code / Connecter, Arreter, Effacer la session (pour repartir de zero).
+   Le demarrage de WhatsApp Web peut prendre jusqu'a 2 minutes sur un petit serveur : patientez.
 
 
 META AI : SUR QUEL COMPTE ?
 Le bot cherche la discussion "Meta AI" dans le compte Business. Si elle n'y existe pas
 (Meta AI n'est pas toujours disponible dans WhatsApp Business), il demarre automatiquement
 une 2e session WhatsApp (celle d'un compte ou Meta AI marche, comme dans votre ancien
-serveur) : un 2e QR code apparait alors dans le panneau, a scanner avec CE telephone-la.
+serveur) : cliquez sur "Afficher le QR code" dans la carte "WhatsApp Meta AI (2e compte)" et scannez-le avec CE telephone-la.
 Les reponses sont toujours envoyees depuis le compte Business. Reglable : Reglages > Source.
 
 
